@@ -920,7 +920,7 @@ VIDEOS = {
     "the-youth-governor": [{"url": "https://player.vimeo.com/video/1119621108?h=2f5bc2c5e2",
                              "thumb": "assets/images/the-youth-governor/the-youth-governor-02.jpg"}],
     "microsoft-philanthropies-mary-mwende": [{"url": "https://player.vimeo.com/video/264378235",
-                                               "thumb": _vt("694143610-9e37b63a80b3e4e015916d95644815820c4cd9b6a86c74e7df576ce83f41e655")}],
+                                               "thumb": "assets/images/microsoft-philanthropies-mary-mwende/microsoft-philanthropies-mary-mwende-07.jpg"}],
     # films — music video (each already has its own detail page from earlier
     # work; this just populates the player on those existing pages). No
     # thumbnail IDs were supplied for these — still using the project's

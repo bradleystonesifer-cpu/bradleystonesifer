@@ -607,11 +607,26 @@ def page(root, title, description, header_html, body_html, extra_head=''):
     )
 
 
+# Cache-busting query string for a local asset path whose CONTENT changed
+# at the same filename (not a rename, e.g. "the poster got re-exported").
+# /assets/images/* is served with a one-year immutable Cache-Control
+# (netlify.toml), so without this, anyone who already loaded that exact
+# URL keeps seeing the old bytes indefinitely. Keyed by the project-
+# relative path exactly as it appears in OVERRIDES/POSTERS (same string
+# passed into asset() below); bump the integer again if that same file
+# ever needs to change in place a second time.
+ASSET_CACHE_BUST = {
+    'assets/images/poster-microsoft-philanthropies-mary-mwende.jpg': 2,
+    'assets/images/poster-microsoft-philanthropies-mary-mwende-thumb.jpg': 2,
+}
+
+
 def asset(root, path):
     """Root-prefix a local asset path; leave absolute URLs untouched."""
     if not path or path.startswith('http://') or path.startswith('https://'):
         return path
-    return root + path
+    v = ASSET_CACHE_BUST.get(path)
+    return root + path + ('?v=%d' % v if v else '')
 
 
 def img(src, alt, cls='', extra='', lazy=True):
