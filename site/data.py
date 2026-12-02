@@ -677,11 +677,22 @@ OVERRIDES = {
         "watchUrl": "https://www.justwatch.com/us/movie/call-me-lucky",
     },
     "documentary-4": {  # Microsoft Philanthropies - Mary Mwende
-        "overrideCredits": [
-            {"k": "Subject", "v": "Mary Mwende"},
-            {"k": "Client", "v": "Microsoft Philanthropies"},
+        # New 2:3 poster/gallery, same pattern as Call Me Lucky/Kiss the
+        # Future. The existing Vimeo player (264378235) and its thumbnail
+        # are untouched — no Watch button, since the short plays on-site.
+        "posterImage": "assets/images/poster-microsoft-philanthropies-mary-mwende.jpg",
+        "posterThumb": "assets/images/poster-microsoft-philanthropies-mary-mwende-thumb.jpg",
+        # Order is intentional — do not re-sort. Same gallery rendering as
+        # Kiss the Future/Call Me Lucky. All 14 stills are a uniform
+        # 1280x532 — see GALLERY_IMG_DIMS in build.py.
+        "galleryImages": [
+            "assets/images/microsoft-philanthropies-mary-mwende/microsoft-philanthropies-mary-mwende-%02d.jpg" % i for i in range(1, 15)
         ],
-        # todo: director, logline still needed
+        "overrideCredits": [
+            {"k": "Director", "v": "Olly Riley-Smith", "href": "https://www.ollyrileysmith.com/2018/10/7/2018/10/7/microsoft-philanthropies-mary-mwende"},
+            {"k": "Production Company", "v": "Dirty Robber"},
+        ],
+        "logline": "Mary Mwende mentors at-risk adolescent schoolgirls in Kenya, building pathways to economic empowerment and a better life, supported by Microsoft Philanthropies.",
     },
     "documentary-1": {  # The Youth Governor
         # Order is intentional — do not re-sort (film order). Same gallery

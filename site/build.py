@@ -56,6 +56,7 @@ GALLERY_CONTAIN_FROM = {
 GALLERY_IMG_DIMS = {
     'fire-on-the-hill': (1280, 532),
     'the-youth-governor': (1280, 720),
+    'microsoft-philanthropies-mary-mwende': (1280, 532),
 }
 
 # ---------------------------------------------------------------- helpers --
