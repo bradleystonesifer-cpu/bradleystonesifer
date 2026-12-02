@@ -654,6 +654,8 @@ OVERRIDES = {
             {"k": "Press — The Hollywood Reporter", "v": "“This modern-day buckaroo, like Brett Fallentine’s well-observed film, embraces a burnished Wild West archetype while redefining it.”", "href": "https://www.hollywoodreporter.com/review/fire-hill-1157020"},
         ],
         "logline": "On the edge of Compton, California in South Central LA, a band of inner-city cowboys fight to resurrect a horse stable that was mysteriously burnt to the ground.",
+        "watchLabel": "Watch",
+        "watchUrl": "https://tv.apple.com/us/movie/fire-on-the-hill/umc.cmc.ez7abu6u4n466m78ig8sua30",
     },
     "documentary-3": {  # Call Me Lucky
         # Order is intentional — do not re-sort (comedians first, then
@@ -698,6 +700,8 @@ OVERRIDES = {
             {"k": "Notable Festivals", "v": "Cleveland International Film Festival; Milwaukee Film Festival; Phoenix Film Festival"},
         ],
         "logline": "Inside a California program where thousands of teens run a simulated state government, three finalists campaign to become the 72nd Youth Governor.",
+        "watchLabel": "Watch",
+        "watchUrl": "https://www.justwatch.com/us/movie/the-youth-governor",
     },
     "documentary-5": {  # Re:Purpose - Afro Beat
         "videoEmbed": "https://player.vimeo.com/video/140062680?badge=0&autopause=0&player_id=0&app_id=58479",
