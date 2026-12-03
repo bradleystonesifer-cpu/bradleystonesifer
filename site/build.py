@@ -877,12 +877,25 @@ def render_gallery(root, dd, title, slug=None):
     bottom = dd['galleryBottom']
     contain_from = GALLERY_CONTAIN_FROM.get(slug)
     if bottom:
+        bottom_cells = [(url, alt, idx) for item, idx in zip(bottom, dd['galleryBottomIdx'])
+                         for url, alt in [_gallery_item(item, title)] if url]
+        # "Only the final image stretches" rule (see .gallery-bottom-cell
+        # in style.css): when this page's bottom-grid count doesn't divide
+        # evenly by its column count (4, or this slug's GALLERY_BOTTOM_COLS
+        # override), the last cell gets a --bg-span custom property wide
+        # enough to fill out its otherwise-short row; every other cell is
+        # untouched. --bg-span only takes visual effect >900px (where this
+        # grid actually runs multiple columns), so it's inert everywhere
+        # this page's bottom grid itself isn't shown.
+        n_bottom = len(bottom_cells)
+        bottom_cols = GALLERY_BOTTOM_COLS.get(slug, 4)
         out.append('<div class="gallery-bottom"' + bottom_style + '>')
-        for item, idx in zip(bottom, dd['galleryBottomIdx']):
-            url, alt = _gallery_item(item, title)
-            if url:
-                cell_cls = 'gallery-bottom-cell' + (' gallery-bottom-cell--contain' if contain_from and (idx + 1) >= contain_from else '')
-                out.append('<div class="' + cell_cls + '"' + lb_attrs(idx) + '>' + img(asset(root, url), alt, extra=dims_attr) + '</div>')
+        for pos, (url, alt, idx) in enumerate(bottom_cells):
+            cell_cls = 'gallery-bottom-cell' + (' gallery-bottom-cell--contain' if contain_from and (idx + 1) >= contain_from else '')
+            span_style = ''
+            if pos == n_bottom - 1 and n_bottom % bottom_cols != 0:
+                span_style = ' style="--bg-span: %d;"' % (bottom_cols - (n_bottom % bottom_cols) + 1)
+            out.append('<div class="' + cell_cls + '"' + lb_attrs(idx) + span_style + '>' + img(asset(root, url), alt, extra=dims_attr) + '</div>')
         out.append('</div>')
     return ''.join(out)
 
@@ -933,22 +946,27 @@ def render_gallery_mobile(root, dd, title, slug=None):
     )
 
 
-EPISODE_FEATURED_COUNT = 8
+# The featured/collapsed count for every episode gallery (Misfits &
+# Monsters, Re:Purpose, and any future episodic project) — 9 divides
+# evenly into 3 full rows at the desktop 3-column width; at the 2-column
+# mobile width the resulting 9th/lone tile is hidden until "Show more" is
+# clicked (see the gm-cell--extra-featured handling below and the matching
+# CSS in .ep-grid), since 9 doesn't divide evenly by 2. Together with the
+# "last tile stretches to fill its row" CSS rules on .ep-grid, this means
+# no episode gallery ever shows an empty/ragged row, collapsed or
+# expanded, at either breakpoint — regardless of how many stills a given
+# episode actually has.
+EPISODE_FEATURED_COUNT = 9
 _EPISODE_MANIFESTS = {}
 
-# Per-slug opt-in for an episode gallery whose stills should show at their
-# own real aspect ratio (rounded to one uniform value here) instead of the
-# default uniform 16:9 cover-crop box, with the featured/collapsed count
-# raised to a number that divides evenly at both breakpoints (9 at 3
-# columns, 8 at 2) and the incomplete last row after "Show more" stretched
-# to fill its row instead of leaving an empty grid cell — see
-# .ep-grid--native in style.css. Re:Purpose's 16 stills (1280x535 /
-# 1280x544, ~2.39:1 and ~2.35:1) round to 2.4:1 uniformly across both
-# episodes so switching episodes doesn't reflow row heights. Misfits &
-# Monsters is NOT in this dict, so .ep-grid keeps rendering exactly as it
-# always has — this is purely additive/opt-in.
-EPISODE_GALLERY_NATIVE_LAYOUT = {'re-purpose': 2.4}
-EPISODE_GALLERY_NATIVE_FEATURED = 9  # vs the default EPISODE_FEATURED_COUNT (8)
+# Per-slug override for an episode gallery's shared tile aspect ratio —
+# every tile uses the same rounded value so switching episodes doesn't
+# reflow row heights. Falls back to the default 16:9 cover-crop box (see
+# .ep-grid in style.css) when a slug isn't listed here, which crops
+# Misfits episode 2's 4:3 news-broadcast frames to fit. Re:Purpose's 16
+# stills (1280x535 / 1280x544, ~2.39:1 and ~2.35:1) round to 2.4:1
+# uniformly across both episodes.
+EPISODE_GALLERY_AR = {'re-purpose': 2.4}
 
 
 def load_episode_manifest(slug):
@@ -1086,10 +1104,13 @@ def render_episode_panels(root, p):
     for its manifest/image paths. One panel per episode, swapped by the
     selector buttons above (JS, no reload). Each panel's stills render as
     a single uniform CSS grid (3 columns desktop, 2 at 900px and below —
-    see .ep-grid in style.css): every tile is a 16:9 box with object-fit:
-    cover, so a 4:3 still (Misfits episode 2's news-broadcast frames)
-    crops to fit rather than letterboxing, and every row — including a
-    sparse last row after Show more — uses identical tile sizes. Reuses
+    see .ep-grid in style.css): every tile shares one aspect ratio, either
+    the default 16:9 cover-crop box (so a 4:3 still like Misfits episode
+    2's news-broadcast frames crops to fit rather than letterboxing) or a
+    per-slug override (EPISODE_GALLERY_AR, e.g. Re:Purpose's 2.4:1). The
+    featured/collapsed count (EPISODE_FEATURED_COUNT) and .ep-grid's CSS
+    together mean no row — collapsed or expanded, at either breakpoint —
+    is ever left ragged or short a tile; see those two for how. Reuses
     the same .gm-cell/.gm-more/.gm-data wiring and shared lightbox as
     every other gallery page, just with its own collapse-on-episode-switch
     behavior layered on in main.js.
@@ -1104,10 +1125,9 @@ def render_episode_panels(root, p):
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
     manifest = load_episode_manifest(p['slug'])
     default_n = _episode_gallery_default(p)
-    native_ar = EPISODE_GALLERY_NATIVE_LAYOUT.get(p['slug'])
-    featured_count = EPISODE_GALLERY_NATIVE_FEATURED if native_ar else EPISODE_FEATURED_COUNT
-    grid_cls = 'ep-grid ep-grid--native' if native_ar else 'ep-grid'
-    grid_style = (' style="--ep-ar: %g;"' % native_ar) if native_ar else ''
+    ar_override = EPISODE_GALLERY_AR.get(p['slug'])
+    featured_count = EPISODE_FEATURED_COUNT
+    grid_style = (' style="--ep-ar: %g;"' % ar_override) if ar_override else ''
 
     panels = []
     for g in galleries:
@@ -1155,13 +1175,18 @@ def render_episode_panels(root, p):
                 else:
                     inner = ('<img alt="' + esc(alt) + '" decoding="async" draggable="false" data-gm-src="' + esc(url) + '">')
                 hidden = ' gm-hidden' if i >= featured_count else ''
-                # The last of the featured cells is a multiple of 3 (the
-                # desktop column count) but not of 2 (mobile) — e.g.
-                # featured_count=9 fills three full desktop rows but
-                # leaves a lone 9th tile on a mobile 2-column row. Marked
-                # so CSS can hide just that one tile at <=900px until the
-                # gallery is expanded, instead of a half-empty last row.
-                extra = (' gm-cell--extra-featured' if native_ar and i == featured_count - 1 else '')
+                # The featured count (9) is a multiple of 3 (the desktop
+                # column count) but not of 2 (mobile) — fills three full
+                # desktop rows but leaves a lone 9th tile on a mobile
+                # 2-column row. Marked so CSS can hide just that one tile
+                # at <=900px until the gallery is expanded, instead of a
+                # half-empty last row — but only when there's actually a
+                # "Show more" to expand into (len(files) > featured_count);
+                # an episode with exactly 9 stills and nothing further
+                # would otherwise hide its 9th tile on mobile forever,
+                # since nothing would ever add the ep-grid--expanded class
+                # that reveals it again.
+                extra = (' gm-cell--extra-featured' if i == featured_count - 1 and len(files) > featured_count else '')
                 cells.append('<button type="button" class="gm-cell' + hidden + extra + '" data-gm-index="' + str(i) + '">' + inner + '</button>')
 
             more_btn = ''
@@ -1173,7 +1198,7 @@ def render_episode_panels(root, p):
                              + esc(more_label) + '</button>')
 
             data_json = json.dumps(items, separators=(',', ':')).replace('</', '<\\/')
-            gallery_html = ('<div class="' + grid_cls + '"' + grid_style + '>' + ''.join(cells) + '</div>' + more_btn
+            gallery_html = ('<div class="ep-grid"' + grid_style + '>' + ''.join(cells) + '</div>' + more_btn
                              + '<script type="application/json" class="gm-data">' + data_json + '</script>')
         else:
             gallery_html = '<p class="ep-coming-soon">Stills coming soon.</p>'
@@ -1183,7 +1208,7 @@ def render_episode_panels(root, p):
             + info_html + gallery_html + '</div>'
         )
 
-    featured_attr = ' data-ep-featured="%d"' % featured_count if native_ar else ''
+    featured_attr = ' data-ep-featured="%d"' % featured_count
     return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '"'
             + featured_attr + '>' + ''.join(panels) + '</div>')
 

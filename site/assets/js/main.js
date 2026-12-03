@@ -329,11 +329,10 @@
   var epSelectorRow = document.querySelector('[data-episode-select-row]');
   var epPanelsWrap = document.querySelector('[data-episode-panels]');
   if (epSelectorRow && epPanelsWrap) {
-    // Default 8 (Misfits & Monsters); a project opted into the native-
-    // aspect-ratio layout (Re:Purpose) carries its own featured count
-    // (see data-ep-featured in render_episode_panels()) since 9 — not 8 —
-    // is the number that divides evenly at both its grid breakpoints.
-    var EP_FEATURED = parseInt(epPanelsWrap.getAttribute('data-ep-featured'), 10) || 8;
+    // Every episode gallery carries the same featured count (see
+    // data-ep-featured in render_episode_panels(), EPISODE_FEATURED_COUNT
+    // in build.py) — 9 divides evenly at both grid breakpoints.
+    var EP_FEATURED = parseInt(epPanelsWrap.getAttribute('data-ep-featured'), 10) || 9;
     var panels = {};
     epPanelsWrap.querySelectorAll('[data-episode-panel]').forEach(function (panel) {
       panels[panel.getAttribute('data-episode-panel')] = panel;
@@ -468,11 +467,11 @@
               }
             }
           });
-          // Re:Purpose only (.ep-grid--native): reveals the one featured
-          // tile CSS otherwise hides at <=900px (see
-          // gm-cell--extra-featured) once the gallery is expanded, and
-          // re-hides it on collapse — Misfits has no such tile, so this
-          // is a no-op for it either way.
+          // Reveals the one featured tile CSS otherwise hides at <=900px
+          // (see gm-cell--extra-featured) once the gallery is expanded,
+          // and re-hides it on collapse — a no-op for a panel with no
+          // such tile (build.py only marks one when there's a further
+          // "Show more" batch beyond it).
           if (grid) grid.classList.toggle('ep-grid--expanded', expanded);
           moreBtn.textContent = moreBtn.getAttribute(expanded ? 'data-show-less-label' : 'data-show-more-label');
           moreBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');

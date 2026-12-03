@@ -663,7 +663,19 @@ button.video-thumb-overlay {
 /* var(--ar, 2.35/1) falls back to the original fixed ratio when a page
    doesn't set --ar (every <8-image gallery) — same no-op-by-default
    reasoning as --pc above. */
-.gallery-bottom-cell { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: var(--ar, 2.35 / 1); background: #000; }
+.gallery-bottom-cell { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: var(--ar, 2.35 / 1); background: #000; grid-column: span 1; }
+/* "Only the final image stretches" rule for the bottom overflow grid:
+   render_gallery() sets --bg-span (a custom property, inert by itself)
+   on just the last cell when that page's item count doesn't divide
+   evenly by its column count (4, or GALLERY_BOTTOM_COLS's per-page
+   override) — scoped to the >900px row this grid actually uses multiple
+   columns at, so the var has no effect once .gallery-bottom collapses
+   to a single column below that (every cell's real grid-column stays 1
+   there regardless of --bg-span, avoiding an oversized span spilling
+   into an implicit extra column at 1-wide). */
+@media (min-width: 901px) {
+  .gallery-bottom-cell { grid-column: span var(--bg-span, 1); }
+}
 .gallery-bottom-cell img { object-position: center 30%; }
 /* Opt-in per project (GALLERY_CONTAIN_FROM in build.py) for a tail of
    stills whose own aspect ratio doesn't match the gallery's shared --ar
@@ -727,6 +739,16 @@ button.video-thumb-overlay {
   min-width: 0;
 }
 .gm-cell.gm-hidden { display: none; }
+/* "Only the final image stretches" rule for the phone-width gallery's
+   fixed 2-column grid: when the total still count is odd, the very last
+   cell would otherwise sit alone in a trailing row with blank space
+   beside it — span both columns so it fills that row instead. Hidden
+   (not-yet-revealed) cells are display:none and don't participate in
+   grid layout at all, so this only ever takes visual effect once the
+   true last cell is actually shown (the initial/batch reveal counts —
+   GALLERY_MOBILE_INITIAL/_BATCH in build.py — are always even, so a
+   mid-reveal row is never short; only a final odd total ever is). */
+.gm-grid .gm-cell:last-child:nth-child(odd) { grid-column: span 2; }
 .gm-more {
   display: block;
   width: 100%;
@@ -837,50 +859,33 @@ button.video-thumb-overlay {
 .episode-info .logline-text { margin-bottom: 0; }
 .ep-coming-soon { font: 400 14px/1.5 'Inter', sans-serif; color: var(--muted); font-style: italic; margin: 0; }
 
-/* Uniform grid: every tile is the same 16:9 box regardless of the
-   source still's real aspect ratio (the 4:3 news-broadcast frames in
-   episode 2 crop to fit via the base img rule's object-fit: cover
-   instead of letterboxing), so every row — including a sparse last
-   row — uses identical tile sizes with no stretched/undersized/missing
-   tile. 3 columns down to 901px, 2 columns at 900px and below. */
+/* Episode galleries (Misfits & Monsters, Re:Purpose, and any future
+   episodic project): tiles show a shared aspect ratio — --ep-ar when a
+   project overrides it (EPISODE_GALLERY_AR in build.py; Re:Purpose's
+   stills round to 2.4:1), else the default 16:9 cover-crop box, which
+   also crops Misfits episode 2's 4:3 news-broadcast frames to fit. The
+   featured/collapsed count (EPISODE_FEATURED_COUNT = 9 in build.py)
+   divides evenly into 3 full rows at the desktop 3-column width; at the
+   2-column mobile width the resulting 9th/lone tile is hidden until
+   expanded (gm-cell--extra-featured below) since 9 doesn't divide by 2.
+   "Only the final image stretches" rule for whatever's actually visible
+   (collapsed or expanded) at each breakpoint: the two :last-child rule
+   pairs below cover every possible remainder (1 or 2 leftover tiles at
+   3 columns; 1 at 2 columns) by spanning just the last tile across the
+   rest of its row, so no row — collapsed or expanded, at either
+   breakpoint — is ever left with visible blank space. */
 .ep-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ep-grid .gm-cell { aspect-ratio: 16/9; }
+.ep-grid .gm-cell { aspect-ratio: var(--ep-ar, 16/9); }
 
 @media (max-width: 900px) {
   .ep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* Opt-in modifier (EPISODE_GALLERY_NATIVE_LAYOUT in build.py) — Re:Purpose
-   only, Misfits & Monsters is untouched by everything below. Tiles show
-   each still's own aspect ratio (--ep-ar, a single rounded value shared by
-   every tile so switching episodes doesn't reflow row heights) instead of
-   the 16:9 cover-crop box above, and the featured/collapsed count (9 at 3
-   desktop columns, 8 at 2 mobile columns — both exact row multiples) plus
-   an underlying 6-unit column grid with 2-unit tile spans mean there's
-   never an empty grid cell, collapsed or expanded, at either breakpoint —
-   including the 16-still expanded gallery's otherwise-sparse last row of
-   1, which spans the full 6 units instead of leaving the other 5 blank. */
-.ep-grid--native { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ep-grid--native .gm-cell { aspect-ratio: var(--ep-ar, 16/9); grid-column: span 1; }
-
-@media (max-width: 900px) {
-  /* Only at the 2-column breakpoint: the 9th featured tile would be
-     alone on its own row (9 doesn't divide evenly by 2) until the
-     gallery is expanded, at which point it joins the rest as a normal
-     16/2 grid with no remainder — so it only needs hiding while
-     collapsed. */
-  .ep-grid--native:not(.ep-grid--expanded) .gm-cell--extra-featured { display: none; }
+  .ep-grid .gm-cell:last-child:nth-child(odd) { grid-column: span 2; }
+  .ep-grid:not(.ep-grid--expanded) .gm-cell--extra-featured { display: none; }
 }
 
 @media (min-width: 901px) {
-  .ep-grid--native { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .ep-grid--native .gm-cell { grid-column: span 2; }
-  /* A last row of exactly 1 (16 stills / 3 columns) spans the full row;
-     a last row of exactly 2 spans half each — covers either remainder
-     a future episode gallery of a different still count might leave. */
-  .ep-grid--native .gm-cell:nth-last-child(1):nth-child(3n+1) { grid-column: span 6; }
-  .ep-grid--native .gm-cell:nth-last-child(2):nth-child(3n+1),
-  .ep-grid--native .gm-cell:nth-last-child(2):nth-child(3n+1) ~ .gm-cell { grid-column: span 3; }
+  .ep-grid .gm-cell:last-child:nth-child(3n+1) { grid-column: span 3; }
+  .ep-grid .gm-cell:last-child:nth-child(3n+2) { grid-column: span 2; }
 }
 
 @media (max-width: 600px) {
@@ -891,7 +896,20 @@ button.video-thumb-overlay {
 
 /* simplified Music Video / Commercial pages: a plain stills grid, no poster */
 .stills-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* "Only the final image stretches" rule, same as .ep-grid/.gallery-bottom
+   above — Music Video/Commercial galleries are almost always exactly 2
+   stills (occasionally 1), always short of a full 3-column row, so
+   without this the last still would otherwise leave visible blank space
+   beside it rather than filling the row. No effect once the grid is
+   already a full multiple of its column count. */
+@media (min-width: 901px) {
+  .stills-grid .gallery-bottom-cell:last-child:nth-child(3n+1) { grid-column: span 3; }
+  .stills-grid .gallery-bottom-cell:last-child:nth-child(3n+2) { grid-column: span 2; }
+}
 @media (max-width: 900px) { .stills-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) and (min-width: 601px) {
+  .stills-grid .gallery-bottom-cell:last-child:nth-child(odd) { grid-column: span 2; }
+}
 @media (max-width: 600px) { .stills-grid { grid-template-columns: 1fr; } }
 
 /* Vimeo facade player (new pages only — reuses .video-wrap/.video-thumb-
