@@ -680,6 +680,10 @@ OVERRIDES = {
         # New 2:3 poster/gallery, same pattern as Call Me Lucky/Kiss the
         # Future. The existing Vimeo player (264378235) and its thumbnail
         # are untouched — no Watch button, since the short plays on-site.
+        # displayTitle: the on-page heading only, matching the poster's own
+        # "MWENDE" title treatment. Slug/URL/nav/grid caption/tab title are
+        # unaffected — those still use the full title above.
+        "displayTitle": "Mwende",
         "posterImage": "assets/images/poster-microsoft-philanthropies-mary-mwende.jpg",
         "posterThumb": "assets/images/poster-microsoft-philanthropies-mary-mwende-thumb.jpg",
         # Order is intentional — do not re-sort. Same gallery rendering as

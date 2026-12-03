@@ -1408,7 +1408,11 @@ def render_detail_page(p, current_folder, next_map):
     body = ['<div class="detail-wrap">',
             '<div class="detail-head">',
             '<div class="detail-head-nav">' + nav_html + '</div>',
-            '<h1 class="detail-title">' + esc(p['title']) + '</h1>']
+            # displayTitle: optional override for just this on-page heading
+            # (e.g. Mary Mwende's poster now reads "MWENDE" only) — doesn't
+            # touch p['title'] itself, which still drives the slug/URL,
+            # nav "Next" links, grid captions and the browser tab title.
+            '<h1 class="detail-title">' + esc(p.get('displayTitle') or p['title']) + '</h1>']
     if p.get('creditLine'):
         body.append('<div class="detail-credit-line">' + esc(p['creditLine']) + '</div>')
     body.append('</div>')
