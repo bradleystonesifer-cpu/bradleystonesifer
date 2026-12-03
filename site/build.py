@@ -931,6 +931,20 @@ def render_gallery_mobile(root, dd, title, slug=None):
 EPISODE_FEATURED_COUNT = 8
 _EPISODE_MANIFESTS = {}
 
+# Per-slug opt-in for an episode gallery whose stills should show at their
+# own real aspect ratio (rounded to one uniform value here) instead of the
+# default uniform 16:9 cover-crop box, with the featured/collapsed count
+# raised to a number that divides evenly at both breakpoints (9 at 3
+# columns, 8 at 2) and the incomplete last row after "Show more" stretched
+# to fill its row instead of leaving an empty grid cell — see
+# .ep-grid--native in style.css. Re:Purpose's 16 stills (1280x535 /
+# 1280x544, ~2.39:1 and ~2.35:1) round to 2.4:1 uniformly across both
+# episodes so switching episodes doesn't reflow row heights. Misfits &
+# Monsters is NOT in this dict, so .ep-grid keeps rendering exactly as it
+# always has — this is purely additive/opt-in.
+EPISODE_GALLERY_NATIVE_LAYOUT = {'re-purpose': 2.4}
+EPISODE_GALLERY_NATIVE_FEATURED = 9  # vs the default EPISODE_FEATURED_COUNT (8)
+
 
 def load_episode_manifest(slug):
     """site/assets/images/<slug>/manifest.json: {folder: [{file, w, h}, ...]}
@@ -1085,6 +1099,10 @@ def render_episode_panels(root, p):
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
     manifest = load_episode_manifest(p['slug'])
     default_n = _episode_gallery_default(p)
+    native_ar = EPISODE_GALLERY_NATIVE_LAYOUT.get(p['slug'])
+    featured_count = EPISODE_GALLERY_NATIVE_FEATURED if native_ar else EPISODE_FEATURED_COUNT
+    grid_cls = 'ep-grid ep-grid--native' if native_ar else 'ep-grid'
+    grid_style = (' style="--ep-ar: %g;"' % native_ar) if native_ar else ''
 
     panels = []
     for g in galleries:
@@ -1122,7 +1140,7 @@ def render_episode_panels(root, p):
                 url = asset(root, 'assets/images/' + p['slug'] + '/' + folder + '/' + f['file'])
                 alt = (title or ('Episode ' + n)) + ' — still ' + str(i + 1)
                 items.append({'url': url, 'alt': alt})
-                if i < EPISODE_FEATURED_COUNT:
+                if i < featured_count:
                     # Only the default/visible-on-load episode gets its
                     # first couple of images eager — every other panel
                     # (hidden until its selector button is clicked) stays
@@ -1131,11 +1149,18 @@ def render_episode_panels(root, p):
                     inner = img(url, alt, lazy=(not is_default) or i > 1)
                 else:
                     inner = ('<img alt="' + esc(alt) + '" decoding="async" draggable="false" data-gm-src="' + esc(url) + '">')
-                hidden = ' gm-hidden' if i >= EPISODE_FEATURED_COUNT else ''
-                cells.append('<button type="button" class="gm-cell' + hidden + '" data-gm-index="' + str(i) + '">' + inner + '</button>')
+                hidden = ' gm-hidden' if i >= featured_count else ''
+                # The last of the featured cells is a multiple of 3 (the
+                # desktop column count) but not of 2 (mobile) — e.g.
+                # featured_count=9 fills three full desktop rows but
+                # leaves a lone 9th tile on a mobile 2-column row. Marked
+                # so CSS can hide just that one tile at <=900px until the
+                # gallery is expanded, instead of a half-empty last row.
+                extra = (' gm-cell--extra-featured' if native_ar and i == featured_count - 1 else '')
+                cells.append('<button type="button" class="gm-cell' + hidden + extra + '" data-gm-index="' + str(i) + '">' + inner + '</button>')
 
             more_btn = ''
-            rest = len(files) - EPISODE_FEATURED_COUNT
+            rest = len(files) - featured_count
             if rest > 0:
                 more_label = 'Show more (' + str(rest) + ')'
                 more_btn = ('<button type="button" class="gm-more" data-gm-more aria-expanded="false" '
@@ -1143,7 +1168,7 @@ def render_episode_panels(root, p):
                              + esc(more_label) + '</button>')
 
             data_json = json.dumps(items, separators=(',', ':')).replace('</', '<\\/')
-            gallery_html = ('<div class="ep-grid">' + ''.join(cells) + '</div>' + more_btn
+            gallery_html = ('<div class="' + grid_cls + '"' + grid_style + '>' + ''.join(cells) + '</div>' + more_btn
                              + '<script type="application/json" class="gm-data">' + data_json + '</script>')
         else:
             gallery_html = '<p class="ep-coming-soon">Stills coming soon.</p>'
@@ -1153,8 +1178,9 @@ def render_episode_panels(root, p):
             + info_html + gallery_html + '</div>'
         )
 
-    return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '">'
-            + ''.join(panels) + '</div>')
+    featured_attr = ' data-ep-featured="%d"' % featured_count if native_ar else ''
+    return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '"'
+            + featured_attr + '>' + ''.join(panels) + '</div>')
 
 
 def page_rel(current_folder, target_href):

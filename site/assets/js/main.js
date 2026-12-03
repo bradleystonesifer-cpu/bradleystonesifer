@@ -326,10 +326,14 @@
   // DOM siblings, so they're wired together by their own top-level
   // selectors instead of a shared wrapper — only one of each exists on
   // the page, so this doesn't need to be a multi-instance loop.
-  var EP_FEATURED = 8;
   var epSelectorRow = document.querySelector('[data-episode-select-row]');
   var epPanelsWrap = document.querySelector('[data-episode-panels]');
   if (epSelectorRow && epPanelsWrap) {
+    // Default 8 (Misfits & Monsters); a project opted into the native-
+    // aspect-ratio layout (Re:Purpose) carries its own featured count
+    // (see data-ep-featured in render_episode_panels()) since 9 — not 8 —
+    // is the number that divides evenly at both its grid breakpoints.
+    var EP_FEATURED = parseInt(epPanelsWrap.getAttribute('data-ep-featured'), 10) || 8;
     var panels = {};
     epPanelsWrap.querySelectorAll('[data-episode-panel]').forEach(function (panel) {
       panels[panel.getAttribute('data-episode-panel')] = panel;
@@ -396,6 +400,8 @@
           cell.classList.add('gm-hidden');
         }
       });
+      var grid = panel.querySelector('.ep-grid');
+      if (grid) grid.classList.remove('ep-grid--expanded');
       if (moreBtn) {
         moreBtn.textContent = moreBtn.getAttribute('data-show-more-label');
         moreBtn.setAttribute('aria-expanded', 'false');
@@ -444,6 +450,7 @@
         try { items = JSON.parse(dataEl.textContent); } catch (e) {}
       }
       var cells = panel.querySelectorAll('.gm-cell');
+      var grid = panel.querySelector('.ep-grid');
       var moreBtn = panel.querySelector('[data-gm-more]');
       var expanded = false;
       if (moreBtn) {
@@ -461,6 +468,12 @@
               }
             }
           });
+          // Re:Purpose only (.ep-grid--native): reveals the one featured
+          // tile CSS otherwise hides at <=900px (see
+          // gm-cell--extra-featured) once the gallery is expanded, and
+          // re-hides it on collapse — Misfits has no such tile, so this
+          // is a no-op for it either way.
+          if (grid) grid.classList.toggle('ep-grid--expanded', expanded);
           moreBtn.textContent = moreBtn.getAttribute(expanded ? 'data-show-less-label' : 'data-show-more-label');
           moreBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         });

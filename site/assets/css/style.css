@@ -842,6 +842,39 @@ button.video-thumb-overlay {
   .ep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Opt-in modifier (EPISODE_GALLERY_NATIVE_LAYOUT in build.py) — Re:Purpose
+   only, Misfits & Monsters is untouched by everything below. Tiles show
+   each still's own aspect ratio (--ep-ar, a single rounded value shared by
+   every tile so switching episodes doesn't reflow row heights) instead of
+   the 16:9 cover-crop box above, and the featured/collapsed count (9 at 3
+   desktop columns, 8 at 2 mobile columns — both exact row multiples) plus
+   an underlying 6-unit column grid with 2-unit tile spans mean there's
+   never an empty grid cell, collapsed or expanded, at either breakpoint —
+   including the 16-still expanded gallery's otherwise-sparse last row of
+   1, which spans the full 6 units instead of leaving the other 5 blank. */
+.ep-grid--native { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ep-grid--native .gm-cell { aspect-ratio: var(--ep-ar, 16/9); grid-column: span 1; }
+
+@media (max-width: 900px) {
+  /* Only at the 2-column breakpoint: the 9th featured tile would be
+     alone on its own row (9 doesn't divide evenly by 2) until the
+     gallery is expanded, at which point it joins the rest as a normal
+     16/2 grid with no remainder — so it only needs hiding while
+     collapsed. */
+  .ep-grid--native:not(.ep-grid--expanded) .gm-cell--extra-featured { display: none; }
+}
+
+@media (min-width: 901px) {
+  .ep-grid--native { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ep-grid--native .gm-cell { grid-column: span 2; }
+  /* A last row of exactly 1 (16 stills / 3 columns) spans the full row;
+     a last row of exactly 2 spans half each — covers either remainder
+     a future episode gallery of a different still count might leave. */
+  .ep-grid--native .gm-cell:nth-last-child(1):nth-child(3n+1) { grid-column: span 6; }
+  .ep-grid--native .gm-cell:nth-last-child(2):nth-child(3n+1),
+  .ep-grid--native .gm-cell:nth-last-child(2):nth-child(3n+1) ~ .gm-cell { grid-column: span 3; }
+}
+
 @media (max-width: 600px) {
   .episode-select-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
   .episode-select-row .ep-select-btn { flex: 0 0 auto; white-space: nowrap; }
