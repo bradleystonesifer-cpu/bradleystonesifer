@@ -1018,6 +1018,9 @@ MICROSOFT_365_SPOTS = [
     {"title": "Jimmy", "url": _spot_embed("1208207198", "7c49eab519"),
      "thumb": _vt("2177472691-e3faa01ebf8b3a3a19476f0c6ec12128578490ad84f9c3803512824effbd8c3b"),
      "credits": [{"k": "Production Company", "v": "Myste River"}]},
+    {"title": "Marcel", "url": _spot_embed("1203571970", "17e2d6bb55"),
+     "thumb": _vt("2171646716-f598f30818f61fd98ff0d1853383abfff84ecc69f095510dde121b59a9ddd781"),
+     "credits": [{"k": "Production Company", "v": "Marea Productions"}]},
     # TODO medium confidence, Bradley to confirm
     {"title": "Georgia", "url": _spot_embed("1208207196", "12106a7061"),
      "thumb": _vt("2177472685-cb0914cfad3792d6fae5b92b81b535ebfc2fdc1b61cb2c59cc5a971c9efadd5d"),
@@ -1028,9 +1031,6 @@ MICROSOFT_365_SPOTS = [
      "credits": [{"k": "Production Company", "v": "Myste River"}]},
     {"title": "Pete", "url": _spot_embed("1208207194", "cfb9fd8a03"),
      "thumb": _vt("2177472659-741a16aab8febd0d6e47480596c154cba516b41a369418dc73287718bd473d89"),
-     "credits": [{"k": "Production Company", "v": "Marea Productions"}]},
-    {"title": "Marcel", "url": _spot_embed("1203571970", "17e2d6bb55"),
-     "thumb": _vt("2171646716-f598f30818f61fd98ff0d1853383abfff84ecc69f095510dde121b59a9ddd781"),
      "credits": [{"k": "Production Company", "v": "Marea Productions"}]},
 ]
 

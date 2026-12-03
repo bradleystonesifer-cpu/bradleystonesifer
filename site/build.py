@@ -1239,8 +1239,11 @@ def render_episode_panels(root, p):
         )
 
     featured_attr = '' if no_gallery else (' data-ep-featured="%d"' % featured_count)
+    # autoplayNext (opt-in, hidden campaign pages): main.js plays through
+    # the spots via the Vimeo Player API once the visitor has pressed play.
+    autoplay_attr = ' data-autoplay-next' if p.get('autoplayNext') else ''
     return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '"'
-            + featured_attr + '>' + ''.join(panels) + '</div>')
+            + featured_attr + autoplay_attr + '>' + ''.join(panels) + '</div>')
 
 
 def page_rel(current_folder, target_href):
@@ -1642,6 +1645,12 @@ def render_detail_page(p, current_folder, next_map):
                        + str(bottom_cols) + ',minmax(0,1fr));}}</style>')
     if p.get('noindex'):
         extra_head += '<meta name="robots" content="noindex">'
+    if p.get('autoplayNext'):
+        # Vimeo Player API, pinned: the exact @vimeo/player release (2.30.4,
+        # MIT) vendored into the repo rather than the unversioned
+        # player.vimeo.com/api/player.js, which can't be pinned. Deferred;
+        # main.js only touches window.Vimeo lazily, on the first play.
+        extra_head += '<script src="' + root + 'assets/js/vendor/vimeo-player-2.30.4.min.js" defer></script>'
 
     return page(root, p['title'] + ' — Bradley Stonesifer',
                 (dd['logline'] or (p['title'] + ', shot by cinematographer Bradley Stonesifer.')),
@@ -1754,6 +1763,7 @@ def render_campaign_page(title, slug, spots):
         'heroDuo': True,
         'creditsFlatOrder': True,
         'noindex': True,
+        'autoplayNext': True,
         # TODO description copy — a one-line summary under the hero, left
         # empty until Bradley provides real copy; nothing renders until it
         # does (see render_detail_page()'s heroDuo branch).

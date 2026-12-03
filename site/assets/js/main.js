@@ -18,6 +18,11 @@
   // a named function (not just an inline forEach callback) so the
   // per-episode video-select logic further down (Re:Purpose) can rebind
   // it to a facade button it builds dynamically when swapping episodes.
+  // Set only by pages that opt into autoplay-next (the hidden campaign
+  // pages — see the data-autoplay-next block in the episode-selector
+  // section below); null everywhere else, so every other page's facade
+  // click is exactly what it was.
+  var onFacadePlay = null;
   function bindVideoThumbClick(thumb) {
     thumb.addEventListener('click', function () {
       var wrap = thumb.closest('[data-video-wrap]');
@@ -34,6 +39,7 @@
       iframe.style.cssText = 'position:absolute;top:0;left:-1px;width:calc(100% + 2px);height:100%;border:0;display:block;';
       wrap.innerHTML = '';
       wrap.appendChild(iframe);
+      if (onFacadePlay) onFacadePlay(iframe);
     });
   }
   document.querySelectorAll('[data-video-thumb]').forEach(bindVideoThumbClick);
@@ -499,10 +505,62 @@
       });
     });
 
+    // Autoplay-next (hidden Microsoft 365 / Be The Pilot campaign pages
+    // only — render_episode_panels() adds data-autoplay-next; Misfits &
+    // Monsters and Re:Purpose never have it, so none of this runs there).
+    // The facade click that starts a video (above) hands its new iframe to
+    // attachPlayer(), which wraps it in the Vimeo Player API
+    // (assets/js/vendor/vimeo-player-*.min.js, loaded on these pages only)
+    // and listens for 'ended'. Nothing exists to listen to until the
+    // visitor has pressed play once, so nothing ever plays by itself
+    // before that. On 'ended' the next spot (wrapping from the last back
+    // to the first) is activated — highlight, hash, thumbnail scroll and
+    // credits all via the same activate() a thumbnail click uses — and its
+    // facade is clicked programmatically to start it with sound. Pausing
+    // does nothing: only 'ended' advances.
+    var autoplayNext = epPanelsWrap.hasAttribute('data-autoplay-next');
+    var activePlayer = null;
+    function noop() {}
+    function playCurrentFacade() {
+      var facade = videoWrap && videoWrap.querySelector('[data-video-thumb]');
+      if (facade) {
+        facade.click();
+      } else if (activePlayer) {
+        activePlayer.play().catch(noop);
+      }
+    }
+    function advanceToNext() {
+      var order = [];
+      buttons.forEach(function (b) { order.push(b.getAttribute('data-ep-select')); });
+      var current = null;
+      buttons.forEach(function (b) { if (b.classList.contains('active')) current = b.getAttribute('data-ep-select'); });
+      var i = order.indexOf(current);
+      activate(order[(i + 1) % order.length], true);
+      playCurrentFacade();
+    }
+    function attachPlayer(iframe) {
+      if (!(window.Vimeo && window.Vimeo.Player)) return;
+      if (activePlayer) { try { activePlayer.destroy(); } catch (e) {} }
+      var player = new window.Vimeo.Player(iframe);
+      activePlayer = player;
+      player.on('ended', function () {
+        if (activePlayer === player) advanceToNext();
+      });
+      // The URL's autoplay=1 normally starts it; this covers a browser
+      // that ignores it for a non-gesture load, and a rejection (autoplay
+      // with sound blocked) just leaves Vimeo's own play button showing.
+      player.play().catch(noop);
+    }
+    if (autoplayNext) onFacadePlay = attachPlayer;
+
     buttons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         activate(btn.getAttribute('data-ep-select'), true);
-        scrollPanelsIntoViewIfNeeded();
+        if (autoplayNext) {
+          playCurrentFacade();
+        } else {
+          scrollPanelsIntoViewIfNeeded();
+        }
       });
     });
 
