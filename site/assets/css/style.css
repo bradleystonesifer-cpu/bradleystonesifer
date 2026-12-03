@@ -937,6 +937,52 @@ button.video-thumb-overlay {
 }
 .video-select-btn.active { color: var(--ink); border-color: var(--accent); }
 
+/* films/test-copilot.html only (prototype page, see build.py's
+   render_test_copilot_page()) — a thumbnail-grid variant of the plain-text
+   .video-select-row/.video-select-btn pills above, for a 14-spot selector
+   where text pills alone wouldn't read well. Each tile still carries the
+   .video-select-btn class (for the existing [data-vimeo-select] JS wiring,
+   unchanged) alongside .spot-tile, whose rules below win on source order
+   to fully reset the pill's own padding/border/font look. */
+.spot-tile {
+  all: unset;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.spot-tile-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 2px;
+  aspect-ratio: 16 / 9;
+  background: var(--brown);
+}
+.spot-tile-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.spot-tile-label {
+  font: 600 11px/1.3 'Inter', sans-serif;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--muted);
+}
+.spot-tile.active .spot-tile-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spot-tile.active .spot-tile-label { color: var(--ink); }
+
+.spot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 900px) {
+  .spot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* "Only the final tile stretches" rule, same as every other grid on the
+   site (see .ep-grid/.gallery-bottom-cell/.stills-grid) — 14 spots leaves
+   2 short of a full row of 3 at the desktop width; exactly even at 2
+   columns, so no mobile rule is needed. */
+@media (min-width: 901px) {
+  .spot-grid .spot-tile:last-child:nth-child(3n+1) { grid-column: span 3; }
+  .spot-grid .spot-tile:last-child:nth-child(3n+2) { grid-column: span 2; }
+}
+
 .selects-wrap { max-width: 1100px; margin: 40px auto 0; }
 .selects-video { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: 2.35 / 1; background: #000; }
 .selects-thumb {

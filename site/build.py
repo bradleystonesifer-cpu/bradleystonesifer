@@ -12,7 +12,7 @@ import re
 import shutil
 import urllib.parse
 
-from data import CATS, OVERRIDES, POSTERS, COLLAGE_SPEC, CATEGORY_ORDER, VIDEOS
+from data import CATS, OVERRIDES, POSTERS, COLLAGE_SPEC, CATEGORY_ORDER, VIDEOS, TEST_COPILOT_CREDITS, TEST_COPILOT_SPOTS
 
 SITE_DIR = os.path.dirname(os.path.abspath(__file__))
 FESTIVAL_DOMAINS = {
@@ -1628,6 +1628,113 @@ def render_simple_detail_page(p, current_folder, next_map, video_only=False):
                 inner_header(root), ''.join(body))
 
 
+def _merged_credits(base, overrides):
+    """Per-spot credit override/append for render_test_copilot_page(): a
+    row in `overrides` sharing a "k" with `base` replaces that row in
+    place; a new "k" is appended at the end. Every other base row passes
+    through untouched. No spot in TEST_COPILOT_SPOTS sets an override
+    today, so this is a no-op (returns `base` as-is) until one does."""
+    if not overrides:
+        return base
+    by_key = {c['k']: c for c in base}
+    order = [c['k'] for c in base]
+    for o in overrides:
+        if o['k'] not in by_key:
+            order.append(o['k'])
+        by_key[o['k']] = o
+    return [by_key[k] for k in order]
+
+
+def render_test_copilot_page():
+    """Prototype-only page for the Microsoft · Copilot campaign — checks
+    this layout (one big 16:9 player with credits beside it, like every
+    other project page, then a thumbnail grid of every spot that swaps the
+    player in place with no reload) and that these Vimeo embeds actually
+    play on the Netlify preview domain. Deliberately NOT part of
+    build_all()/CATS: no project key, so it can't collide with a real
+    project, never appears in a category page, the home collage, or
+    next/prev links, and build_all()/category_display_lists() never see
+    it. <meta name="robots" content="noindex"> keeps it out of search
+    indexes too — reachable only by typing its URL. Remove this function
+    and its data.py counterpart (TEST_COPILOT_CREDITS/TEST_COPILOT_SPOTS)
+    once the real campaign page (if any) replaces it.
+
+    Reuses the exact same [data-vimeo-wrap]/[data-vimeo-select] facade-swap
+    JS every multi-video commercial page already has (main.js has no idea
+    this page exists) — the spot tiles below just need the same
+    data-vimeo-select/-select-thumb attributes and .video-select-btn class
+    a commercial page's plain-text video-select-row buttons carry, laid
+    out as a thumbnail grid (.spot-grid) instead of a row of pills, since
+    14 is too many for that to stay readable.
+
+    Credits are shared by every spot and don't swap when a spot is
+    picked (per the one page design brief that used this function — the
+    only thing that changes on click is the player) — rendered once, from
+    the *default* (first) spot's merged credits. A later spot-specific
+    override would only surface if that spot were ever made the default."""
+    root = '../'
+    title = 'Microsoft · Copilot'
+    default = TEST_COPILOT_SPOTS[0]
+
+    effective_credits = _merged_credits(TEST_COPILOT_CREDITS, default.get('credits'))
+    linked = with_links(effective_credits, title)
+    # Each row its own group (not group_credits(), whose Director/
+    # Production-Company-first ordering doesn't match the Client/Director/
+    # Agency order these were given in) — renders in exactly the order
+    # TEST_COPILOT_CREDITS (as merged) lists them.
+    credits_html = render_credit_groups([[c] for c in linked])
+
+    def spot_alt(s):
+        return title + ' — ' + s['title']
+
+    video_html = (
+        '<div class="video-wrap" data-vimeo-wrap data-vimeo-title="' + esc(spot_alt(default))
+        + '" data-vimeo-play-label="Play" style="aspect-ratio: 16/9;" data-vimeo-src="' + esc(default['url']) + '">'
+        '<div class="video-thumb-overlay">'
+        + img(default['thumb'], spot_alt(default), lazy=False) +
+        '<button type="button" class="video-click-btn" data-vimeo-play aria-label="Play">'
+        '<div class="play-btn"><div class="play-btn-tri"></div></div>'
+        '</button></div></div>'
+    )
+
+    tiles = []
+    for i, s in enumerate(TEST_COPILOT_SPOTS):
+        cls = 'spot-tile video-select-btn' + (' active' if i == 0 else '')
+        tiles.append(
+            '<button type="button" class="' + cls + '" data-vimeo-select="' + esc(s['url'])
+            + '" data-vimeo-select-thumb="' + esc(s['thumb']) + '">'
+            '<span class="spot-tile-thumb">' + img(s['thumb'], spot_alt(s)) + '</span>'
+            '<span class="spot-tile-label">' + esc(s['title']) + '</span>'
+            '</button>'
+        )
+    selector_html = ('<div class="field-label" style="margin-top: 28px;">Spots</div>'
+                      '<div class="spot-grid">' + ''.join(tiles) + '</div>')
+
+    notes_html = ('<div class="field-label">Notes</div>'
+                  '<p class="logline-text">Prototype page &mdash; checking this layout and that these '
+                  'Vimeo embeds play on the preview domain. Not part of the live site.</p>')
+
+    nav_html = '<a class="back-link" href="../commercial.html">Back</a>'
+    body = [
+        '<div class="detail-wrap">',
+        '<div class="detail-head">',
+        '<div class="detail-head-nav">' + nav_html + '</div>',
+        '<h1 class="detail-title">' + esc(title) + '</h1>',
+        '</div>',
+        '<div class="detail-grid">',
+        '<div class="detail-col-left"><div>' + credits_html + '</div></div>',
+        '<div class="detail-col-center">' + video_html + selector_html + '</div>',
+        '<div class="detail-col-right"><div>' + notes_html + '</div></div>',
+        '</div>',
+        '</div>',
+    ]
+
+    extra_head = '<meta name="robots" content="noindex">'
+    return page(root, title + ' — Test — Bradley Stonesifer',
+                'Internal layout/playback prototype. Not part of the live site.',
+                inner_header(root), ''.join(body), extra_head)
+
+
 def render_about():
     root = ''
     body = (
@@ -1764,6 +1871,9 @@ def main():
     write('index.html', render_home(all_projects))
     write('about.html', render_about())
     write('commercial.html', render_commercial_page(all_projects))
+    # Prototype only — not part of all_projects/CATS, not linked from any
+    # nav/grid/collage, noindex'd. See render_test_copilot_page().
+    write('films/test-copilot.html', render_test_copilot_page())
     for cat_key in ('narrative', 'documentary', 'music_video'):
         write('films/' + CAT_FILENAME[cat_key], render_category_page(cat_key, groups))
 
@@ -1779,7 +1889,7 @@ def main():
                 write(p['href'], render_detail_page(p, folder, next_map))
 
     copy_assets()
-    print('Built', 6 + len(all_projects), 'pages for', len(all_projects), 'projects.')
+    print('Built', 7 + len(all_projects), 'pages for', len(all_projects), 'projects.')
 
 
 if __name__ == '__main__':

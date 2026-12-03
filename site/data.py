@@ -976,3 +976,82 @@ VIDEOS = {
     "the-lady-tigra-thing-a-ling": [{"url": "https://player.vimeo.com/video/69778090"}],
     "awolnation-burn-it-down": [{"url": "https://player.vimeo.com/video/69775509"}],
 }
+
+
+# =============================================================================
+# TEST PAGE — prototype only. Renders as films/test-copilot.html (see
+# build.py's render_test_copilot_page()). Not part of CATS/OVERRIDES/POSTERS
+# — a completely separate, standalone page with no project key, so it never
+# appears in a category page, the home collage, next/prev links, or any
+# sitemap, and build_all() never sees it. Exists only to check this layout
+# and that these Vimeo embeds actually play on the Netlify preview domain.
+# Remove this block and render_test_copilot_page() once the real campaign
+# page (if any) replaces it.
+# =============================================================================
+
+def _copilot_embed(video_id, h):
+    """https://player.vimeo.com/video/<ID>?h=<HASH>&... — the exact embed
+    URL pattern given for this campaign's spots (no &dnt=1, unlike
+    vimeo_dnt_url() elsewhere on the site — kept literal since this page
+    exists specifically to verify these embeds play as given)."""
+    return ("https://player.vimeo.com/video/" + video_id + "?h=" + h
+            + "&badge=0&autopause=0&player_id=0&app_id=58479")
+
+
+# Shared by every spot below. Client/Director/Agency only, in display
+# order — no Production Company or Producers row yet.
+# TODO production company per spot
+TEST_COPILOT_CREDITS = [
+    {"k": "Client", "v": "Microsoft"},
+    {"k": "Director", "v": "Walt Becker"},
+    {"k": "Agency", "v": "Panay Films"},
+]
+
+# Each spot may optionally carry its own "credits" list (same {k, v} shape
+# as TEST_COPILOT_CREDITS) to override a shared row (matched by "k") or add
+# a new one — see _merged_credits() in build.py. None of the spots below
+# set one yet; nothing here should invent a value that wasn't given.
+TEST_COPILOT_SPOTS = [
+    {"n": "hank", "title": "Hank",
+     "url": _copilot_embed("1168568656", "19f158bc84"),
+     "thumb": _vt("2126985474-81f746ae4c9080688efbacb394479774c3da488090a4906ca581974cf5ee7813")},
+    {"n": "jimmy", "title": "Jimmy",
+     "url": _copilot_embed("1208207198", "7c49eab519"),
+     "thumb": _vt("2177472691-e3faa01ebf8b3a3a19476f0c6ec12128578490ad84f9c3803512824effbd8c3b")},
+    {"n": "georgia-word-wedding", "title": "Georgia — Word Wedding",
+     "url": _copilot_embed("1208207196", "12106a7061"),
+     "thumb": _vt("2177472685-cb0914cfad3792d6fae5b92b81b535ebfc2fdc1b61cb2c59cc5a971c9efadd5d")},
+    {"n": "erin-outlook-flowers", "title": "Erin — Outlook Flowers",
+     "url": _copilot_embed("1208207195", "009cb969ac"),
+     "thumb": _vt("2177472690-924e0a95795731c18897a7976c0249dcbeb680283a3475db3e317a7e959dcb11")},
+    {"n": "pete-excel-autoshop", "title": "Pete — Excel Autoshop",
+     "url": _copilot_embed("1208207194", "cfb9fd8a03"),
+     "thumb": _vt("2177472659-741a16aab8febd0d6e47480596c154cba516b41a369418dc73287718bd473d89")},
+    {"n": "marcel-driver-world-cup", "title": "Marcel — Driver World Cup",
+     "url": _copilot_embed("1203571970", "17e2d6bb55"),
+     "thumb": _vt("2171646716-f598f30818f61fd98ff0d1853383abfff84ecc69f095510dde121b59a9ddd781")},
+    {"n": "btp-goat", "title": "Be The Pilot — Goat",
+     "url": _copilot_embed("1074781991", "a02a0f176c"),
+     "thumb": _vt("2004208988-7394e5a7b874d2aa715f5cf53a9c581aa195893154ef3f7e889c16f08e0e003c")},
+    {"n": "btp-secret-sauce", "title": "Be The Pilot — Secret Sauce",
+     "url": _copilot_embed("1074782217", "15c56656ae"),
+     "thumb": _vt("2004216729-82a6bac0bb7e451e89a31527b9715255c094ed6a62d859161af931d7eaf4825f")},
+    {"n": "btp-stage-fright", "title": "Be The Pilot — Stage Fright",
+     "url": _copilot_embed("1074782058", "a7d81234f8"),
+     "thumb": _vt("2004218099-f5d8ca277b5e8dbc81a2851764110108981ff914a17a4ff321d8a85c0211fff3")},
+    {"n": "btp-game-show", "title": "Be The Pilot — Game Show",
+     "url": _copilot_embed("1074781905", "3eb84d4de7"),
+     "thumb": _vt("2004218726-049ab7c9d9d4821439894ac2ba5bedfe18a39fa914d4b6e81e20ff69ced7f0a2")},
+    {"n": "btp-confidential", "title": "Be The Pilot — Confidential",
+     "url": _copilot_embed("1074782164", "766b9fc327"),
+     "thumb": _vt("2004217430-4b043becd46e9bf619eb49403a73d086f3700e9df010892846df484df707914f")},
+    {"n": "btp-block-cs", "title": "Be The Pilot — Block (cs)",
+     "url": _copilot_embed("1074781836", "db29ffd5b6"),
+     "thumb": _vt("2004208797-880276b57181ae8ff889f89935848ff148fa68933d772749c322dc6efe712aae")},
+    {"n": "btp-block-iw", "title": "Be The Pilot — Block (iw)",
+     "url": _copilot_embed("1074782117", "565c19ba9b"),
+     "thumb": _vt("2004217744-50f53650a5899cc3c94f55ffae490cbe466ed0ccbf26255516e58a1b71f09699")},
+    {"n": "lunch-wip", "title": "Lunch (WIP)",
+     "url": _copilot_embed("1115704537", "240d9c7b37"),
+     "thumb": _vt("2055125037-04df9b30c9d4c910f7dccc7241333bc88a8423ec43490f452e2f2fedd3e5206d")},
+]
