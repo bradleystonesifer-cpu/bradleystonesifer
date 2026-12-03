@@ -256,7 +256,7 @@ def next_project_map(all_projects, groups):
     return next_map
 
 
-def poster_tile_data(p):
+def poster_tile_data(p, large_thumb=False):
     cs = bool(p.get('comingSoon'))
     # "poster" is the same kind of real-poster-file field as "posterImage"
     # (which comes from the POSTERS/OVERRIDES map) — just settable directly
@@ -265,7 +265,12 @@ def poster_tile_data(p):
     poster_file = p.get('poster') or p.get('posterImage') or ''
     # posterThumb (optional) swaps in a smaller file for this grid tile only
     # — the detail page's own poster column keeps the full-res posterImage.
-    tile_image = '' if cs else (p.get('posterThumb') or poster_file or p.get('image') or '')
+    # large_thumb (Scripted/Documentary grids only, now 3 tiles wide instead
+    # of 4 — see render_category_page()) prefers the full-res posterImage
+    # over the ~300px posterThumb, since a ~400px+ display width upscales a
+    # 300px source enough to look soft, especially at 2x/retina density.
+    thumb = (poster_file or p.get('posterThumb')) if large_thumb else (p.get('posterThumb') or poster_file)
+    tile_image = '' if cs else (thumb or p.get('image') or '')
     return {
         'comingSoon': cs,
         'hasTileImage': not cs and bool(tile_image),
@@ -1357,10 +1362,10 @@ def render_home(all_projects):
                  home_header(''), body)
 
 
-def render_poster_tile(current_folder, p):
+def render_poster_tile(current_folder, p, large_thumb=False):
     root = '' if current_folder == '' else '../'
     href = page_rel(current_folder, p['href'])
-    d = poster_tile_data(p)
+    d = poster_tile_data(p, large_thumb)
     out = ['<a class="poster-tile" href="' + href + '" draggable="false">']
     if d['hasTileImage']:
         out.append(img(asset(root, d['tileImage']), p['title']))
@@ -1412,9 +1417,21 @@ def render_category_page(cat_key, groups):
             '<h1 class="cat-title">' + esc(group['label']) + '</h1>',
             '<div class="cat-subnav">' + ''.join(subnav) + '</div></div>']
     if group['isGrid']:
-        body.append('<div class="poster-grid">')
+        # Scripted and Documentary are the only two isGrid categories (Music
+        # Video is the triptych branch below; Commercial has its own
+        # render_commercial_page(), never reaching this function at all) —
+        # 3 columns instead of the default 4 above the existing 1200px
+        # breakpoint, via a modifier class so nothing else that might ever
+        # reuse .poster-grid is affected. large_thumb=True for the same
+        # reason: at 3 across a tile is wide enough that the ~300px
+        # posterThumb looks soft, so these two pages' tiles use the full-res
+        # posterImage instead — the detail pages' own poster columns are
+        # untouched either way.
+        wide = cat_key in ('narrative', 'documentary')
+        grid_cls = 'poster-grid poster-grid--3' if wide else 'poster-grid'
+        body.append('<div class="' + grid_cls + '">')
         for p in group['projects']:
-            body.append(render_poster_tile('films', p))
+            body.append(render_poster_tile('films', p, large_thumb=wide))
         body.append('</div>')
     else:
         for p in group['projects']:

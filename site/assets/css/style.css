@@ -292,6 +292,14 @@ ul { margin: 0; padding: 0; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(10px, 1.4vw, 24px);
 }
+/* Opt-in modifier (render_category_page() adds it only for Scripted and
+   Documentary) — 3 columns above the existing 1200px breakpoint instead of
+   4, so those two pages are 3 across at every width above 900px. The
+   <=1200/900/600px rules above/below still target the plain .poster-grid
+   class, so they apply identically whether or not this modifier is
+   present — the smaller breakpoints (3 -> 2 -> 1) are unchanged either
+   way. */
+.poster-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .poster-tile {
   position: relative;
   overflow: hidden;
