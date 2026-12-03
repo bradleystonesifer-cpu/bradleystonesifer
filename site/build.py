@@ -12,7 +12,7 @@ import re
 import shutil
 import urllib.parse
 
-from data import CATS, OVERRIDES, POSTERS, COLLAGE_SPEC, CATEGORY_ORDER, VIDEOS, TEST_COPILOT_CREDITS, TEST_COPILOT_SPOTS
+from data import CATS, OVERRIDES, POSTERS, COLLAGE_SPEC, CATEGORY_ORDER, VIDEOS, CAMPAIGN_CREDITS, CAMPAIGN_PAGES
 
 SITE_DIR = os.path.dirname(os.path.abspath(__file__))
 FESTIVAL_DOMAINS = {
@@ -1066,13 +1066,21 @@ def render_episode_selector(p, root=''):
     episodes don't), its button also carries data-ep-video-src/-thumb/
     -title so main.js can swap the single top video-wrap's facade without
     a reload — see the per-episode video branch in render_detail_page()
-    and the matching JS in the episode-select block of main.js."""
+    and the matching JS in the episode-select block of main.js.
+
+    episodeSelectorThumbs (opt-in, e.g. the hidden Microsoft 365/Be The
+    Pilot campaign pages — see render_campaign_page()) swaps the plain
+    text-pill label for a small 16:9 thumbnail (the same image already
+    being used as data-ep-video-thumb) with the name underneath, still in
+    the same quiet flex-wrap row as the text pills — not set by Misfits or
+    Re:Purpose, so their output is completely unaffected."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return ''
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
     default_n = _episode_gallery_default(p)
     hide_number = p.get('episodeSelectorHideNumber')
+    show_thumbs = p.get('episodeSelectorThumbs')
 
     buttons = []
     for g in galleries:
@@ -1080,22 +1088,28 @@ def render_episode_selector(p, root=''):
         info = episodes_by_n.get(n, {})
         title = info.get('title', '')
         is_default = n == default_n
-        btn_cls = 'video-select-btn ep-select-btn' + (' active' if is_default else '')
+        btn_cls = ('video-select-btn ep-select-btn' + (' ep-select-btn--thumb' if show_thumbs else '')
+                   + (' active' if is_default else ''))
         video_attrs = ''
+        thumb_html = ''
         if info.get('videoEmbed'):
             thumb = asset(root, info.get('videoThumb') or p.get('image') or '')
             vtitle = (p['title'] + ' — ' + title) if title else p['title']
             video_attrs = (' data-ep-video-src="' + esc(info['videoEmbed']) + '"'
                             + ' data-ep-video-thumb="' + esc(thumb) + '"'
                             + ' data-ep-video-title="' + esc(vtitle) + '"')
+            if show_thumbs:
+                thumb_html = '<span class="ep-select-thumb">' + img(thumb, vtitle) + '</span>'
         label = esc(title) if hide_number else (esc(n) + ' ' + esc(title))
+        label_html = ('<span class="ep-select-label">' + label + '</span>') if show_thumbs else label
         buttons.append(
             '<button type="button" class="' + btn_cls + '" data-ep-select="' + esc(n) + '"'
             + video_attrs + ' aria-pressed="' + ('true' if is_default else 'false') + '">'
-            + label + '</button>'
+            + thumb_html + label_html + '</button>'
         )
 
-    return '<div class="episode-select-row" data-episode-select-row>' + ''.join(buttons) + '</div>'
+    row_cls = 'episode-select-row' + (' episode-select-row--thumbs' if show_thumbs else '')
+    return '<div class="' + row_cls + '" data-episode-select-row>' + ''.join(buttons) + '</div>'
 
 
 def render_episode_panels(root, p):
@@ -1118,10 +1132,20 @@ def render_episode_panels(root, p):
     by matching "n" — never duplicated here. A Misfits episode with no
     folder yet still gets a real, clickable panel — title, synopsis, and
     a "Stills coming soon" note — rather than being disabled or hidden,
-    so the full episode structure and every #ep-NN hash link works."""
+    so the full episode structure and every #ep-NN hash link works.
+
+    noEpisodeGallery (opt-in, e.g. the hidden Microsoft 365/Be The Pilot
+    campaign pages — see render_campaign_page()) skips all of the above
+    for a project with no stills gallery at all: each panel renders
+    completely empty (not even the "Stills coming soon" note, since
+    there's no gallery to come soon) — it exists purely as an inert
+    #ep-NN hash-routing/show-hide anchor for main.js's existing
+    activate(). Not set by Misfits or Re:Purpose, so their output is
+    completely unaffected."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return ''
+    no_gallery = p.get('noEpisodeGallery')
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
     manifest = load_episode_manifest(p['slug'])
     default_n = _episode_gallery_default(p)
@@ -1132,12 +1156,18 @@ def render_episode_panels(root, p):
     panels = []
     for g in galleries:
         n = g['n']
+        is_default = n == default_n
+
+        if no_gallery:
+            panels.append('<div class="episode-panel" data-episode-panel="' + esc(n) + '"'
+                           + ('' if is_default else ' hidden') + '></div>')
+            continue
+
         folder = g.get('folder')
         info = episodes_by_n.get(n, {})
         title = info.get('title', '')
         synopsis = info.get('synopsis', '')
         has_images = bool(folder) and manifest.get(folder)
-        is_default = n == default_n
 
         info_html = ('<div class="episode-info"><div class="ep-active-title">' + esc(n) + ' · ' + esc(title) + '</div>'
                       + ('<p class="logline-text">' + esc(synopsis) + '</p>' if synopsis else '') + '</div>')
@@ -1208,7 +1238,7 @@ def render_episode_panels(root, p):
             + info_html + gallery_html + '</div>'
         )
 
-    featured_attr = ' data-ep-featured="%d"' % featured_count
+    featured_attr = '' if no_gallery else (' data-ep-featured="%d"' % featured_count)
     return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '"'
             + featured_attr + '>' + ''.join(panels) + '</div>')
 
@@ -1507,7 +1537,15 @@ def render_detail_page(p, current_folder, next_map):
             ep_credits = e.get('credits') or []
             if ep_credits:
                 linked = with_links(ep_credits, p['title'])
-                groups = group_credits(linked)
+                # creditsFlatOrder (opt-in, e.g. the hidden Microsoft 365/
+                # Be The Pilot campaign pages): render exactly in the given
+                # order (Client, Director, Agency) instead of
+                # group_credits()'s own Director/Production-Company-first
+                # grouping, which doesn't match when there's no Production
+                # Company row to pair Director with. Re:Purpose doesn't set
+                # this, so its Director+Production-Company pairing is
+                # unaffected.
+                groups = [[c] for c in linked] if p.get('creditsFlatOrder') else group_credits(linked)
                 cred_html = render_credit_groups(groups)
                 left_blocks.append('<div data-episode-credits="' + esc(n) + '"'
                                     + ('' if is_default else ' hidden') + '>' + cred_html + '</div>')
@@ -1521,12 +1559,19 @@ def render_detail_page(p, current_folder, next_map):
         center_html = (render_video_player(p, aspect, root)
                        or render_static_video_thumb(p, aspect, root)
                        or render_key_art(p, root, aspect))
+    # heroDuo (opt-in, e.g. the hidden Microsoft 365/Be The Pilot campaign
+    # pages): a 2-column hero (credits | video only, no 3rd column) — the
+    # logline renders as a full-width strip below the hero instead (same
+    # markup/CSS, just repositioned — see the heroDuo branch further
+    # down). Not set by any existing project, so this is a no-op for them.
+    hero_duo = p.get('heroDuo')
     right_parts = []
-    if dd['logline']:
-        right_parts.append('<div class="field-label">Logline</div><p class="logline-text">' + esc(dd['logline']) + '</p>')
-    right_parts.append(render_press_quotes(dd['pressQuotes']))
-    if p.get('watchUrl'):
-        right_parts.append('<a class="watch-btn" href="' + esc(p['watchUrl']) + '" target="_blank" rel="noopener">' + esc(p.get('watchLabel', 'Watch')) + '</a>')
+    if not hero_duo:
+        if dd['logline']:
+            right_parts.append('<div class="field-label">Logline</div><p class="logline-text">' + esc(dd['logline']) + '</p>')
+        right_parts.append(render_press_quotes(dd['pressQuotes']))
+        if p.get('watchUrl'):
+            right_parts.append('<a class="watch-btn" href="' + esc(p['watchUrl']) + '" target="_blank" rel="noopener">' + esc(p.get('watchLabel', 'Watch')) + '</a>')
     right_html = ''.join(right_parts)
 
     nav_html = ('<a class="back-link" href="' + dd['backHref'] + '">' + esc(dd['backLabel']) + '</a>'
@@ -1553,7 +1598,8 @@ def render_detail_page(p, current_folder, next_map):
         # <=1150px breakpoint, which collapses this column to full width
         # on its own row, still wins on specificity+source order.
         right_col_cls = 'detail-col-right' + ('' if center_html else ' detail-col-right--solo')
-        body.append('<div class="detail-grid">')
+        grid_cls = 'detail-grid' + (' detail-grid--duo' if hero_duo else '')
+        body.append('<div class="' + grid_cls + '">')
         if left_html:
             body.append('<div class="detail-col-left"><div>' + left_html + '</div></div>')
         if center_html:
@@ -1561,6 +1607,10 @@ def render_detail_page(p, current_folder, next_map):
         if right_html:
             body.append('<div class="' + right_col_cls + '"><div>' + right_html + '</div></div>')
         body.append('</div>')  # /detail-grid
+
+    if hero_duo and dd['logline']:
+        body.append('<div class="field-label" style="margin-top: 28px;">Logline</div>')
+        body.append('<p class="logline-text">' + esc(dd['logline']) + '</p>')
 
     if p.get('episodeGalleries'):
         body.append('<div class="field-label">Episodes</div>')
@@ -1582,6 +1632,8 @@ def render_detail_page(p, current_folder, next_map):
         # rule) — no other page's CSS or output changes.
         extra_head = ('<style>@media (min-width: 901px) {.gallery-bottom{grid-template-columns:repeat('
                        + str(bottom_cols) + ',minmax(0,1fr));}}</style>')
+    if p.get('noindex'):
+        extra_head += '<meta name="robots" content="noindex">'
 
     return page(root, p['title'] + ' — Bradley Stonesifer',
                 (dd['logline'] or (p['title'] + ', shot by cinematographer Bradley Stonesifer.')),
@@ -1629,11 +1681,11 @@ def render_simple_detail_page(p, current_folder, next_map, video_only=False):
 
 
 def _merged_credits(base, overrides):
-    """Per-spot credit override/append for render_test_copilot_page(): a
-    row in `overrides` sharing a "k" with `base` replaces that row in
-    place; a new "k" is appended at the end. Every other base row passes
-    through untouched. No spot in TEST_COPILOT_SPOTS sets an override
-    today, so this is a no-op (returns `base` as-is) until one does."""
+    """Per-spot credit override/append: a row in `overrides` sharing a "k"
+    with `base` replaces that row in place; a new "k" is appended at the
+    end. Every other base row passes through untouched. No spot in
+    CAMPAIGN_PAGES sets an override today, so this is a no-op (returns
+    `base` as-is) until one does."""
     if not overrides:
         return base
     by_key = {c['k']: c for c in base}
@@ -1645,94 +1697,61 @@ def _merged_credits(base, overrides):
     return [by_key[k] for k in order]
 
 
-def render_test_copilot_page():
-    """Prototype-only page for the Microsoft · Copilot campaign — checks
-    this layout (one big 16:9 player with credits beside it, like every
-    other project page, then a thumbnail grid of every spot that swaps the
-    player in place with no reload) and that these Vimeo embeds actually
-    play on the Netlify preview domain. Deliberately NOT part of
-    build_all()/CATS: no project key, so it can't collide with a real
-    project, never appears in a category page, the home collage, or
-    next/prev links, and build_all()/category_display_lists() never see
-    it. <meta name="robots" content="noindex"> keeps it out of search
-    indexes too — reachable only by typing its URL. Remove this function
-    and its data.py counterpart (TEST_COPILOT_CREDITS/TEST_COPILOT_SPOTS)
-    once the real campaign page (if any) replaces it.
+def render_campaign_page(title, slug, spots):
+    """Hidden campaign page (Microsoft 365, Be The Pilot — see
+    CAMPAIGN_PAGES in data.py) — reuses the real Misfits & Monsters/
+    Re:Purpose episode machinery via render_detail_page()'s
+    has_episode_video branch (render_episode_selector, render_episode_panels,
+    #ep-NN hash routing), treating each spot as an "episode" with its own
+    credits and video but no stills gallery (noEpisodeGallery) and a
+    thumbnail-grid selector (episodeSelectorThumbs) instead of Misfits'
+    plain text pills. Deliberately NOT part of build_all()/CATS: no project
+    key, so it can't collide with a real project and never appears in a
+    category page, the home collage, or next/prev links. noindex'd
+    (render_detail_page()'s noindex flag) and not yet linked from any nav,
+    the home page, or the Commercial page.
 
-    Reuses the exact same [data-vimeo-wrap]/[data-vimeo-select] facade-swap
-    JS every multi-video commercial page already has (main.js has no idea
-    this page exists) — the spot tiles below just need the same
-    data-vimeo-select/-select-thumb attributes and .video-select-btn class
-    a commercial page's plain-text video-select-row buttons carry, laid
-    out as a thumbnail grid (.spot-grid) instead of a row of pills, since
-    14 is too many for that to stay readable.
+    Credits are shared by every spot (from CAMPAIGN_CREDITS, per-spot
+    "credits" overrides merged in via _merged_credits()) and genuinely
+    swap with the episode/spot via the existing [data-episode-credits]
+    mechanism — unlike the one-off test-copilot page this replaces, whose
+    credits never changed, these are wired per spot from the start even
+    though none differ yet."""
+    episodes = []
+    galleries = []
+    for i, s in enumerate(spots):
+        n = '%02d' % (i + 1)
+        episodes.append({
+            'n': n, 'title': s['title'],
+            'videoEmbed': s['url'], 'videoThumb': s['thumb'],
+            'credits': _merged_credits(CAMPAIGN_CREDITS, s.get('credits')),
+        })
+        # folder: None — no stills gallery (render_episode_panels() skips
+        # all gallery output via noEpisodeGallery below); this list exists
+        # only so render_episode_selector()/render_episode_panels() have
+        # one entry per spot to iterate and #ep-NN has something to match.
+        galleries.append({'n': n, 'folder': None})
 
-    Credits are shared by every spot and don't swap when a spot is
-    picked (per the one page design brief that used this function — the
-    only thing that changes on click is the player) — rendered once, from
-    the *default* (first) spot's merged credits. A later spot-specific
-    override would only surface if that spot were ever made the default."""
-    root = '../'
-    title = 'Microsoft · Copilot'
-    default = TEST_COPILOT_SPOTS[0]
-
-    effective_credits = _merged_credits(TEST_COPILOT_CREDITS, default.get('credits'))
-    linked = with_links(effective_credits, title)
-    # Each row its own group (not group_credits(), whose Director/
-    # Production-Company-first ordering doesn't match the Client/Director/
-    # Agency order these were given in) — renders in exactly the order
-    # TEST_COPILOT_CREDITS (as merged) lists them.
-    credits_html = render_credit_groups([[c] for c in linked])
-
-    def spot_alt(s):
-        return title + ' — ' + s['title']
-
-    video_html = (
-        '<div class="video-wrap" data-vimeo-wrap data-vimeo-title="' + esc(spot_alt(default))
-        + '" data-vimeo-play-label="Play" style="aspect-ratio: 16/9;" data-vimeo-src="' + esc(default['url']) + '">'
-        '<div class="video-thumb-overlay">'
-        + img(default['thumb'], spot_alt(default), lazy=False) +
-        '<button type="button" class="video-click-btn" data-vimeo-play aria-label="Play">'
-        '<div class="play-btn"><div class="play-btn-tri"></div></div>'
-        '</button></div></div>'
-    )
-
-    tiles = []
-    for i, s in enumerate(TEST_COPILOT_SPOTS):
-        cls = 'spot-tile video-select-btn' + (' active' if i == 0 else '')
-        tiles.append(
-            '<button type="button" class="' + cls + '" data-vimeo-select="' + esc(s['url'])
-            + '" data-vimeo-select-thumb="' + esc(s['thumb']) + '">'
-            '<span class="spot-tile-thumb">' + img(s['thumb'], spot_alt(s)) + '</span>'
-            '<span class="spot-tile-label">' + esc(s['title']) + '</span>'
-            '</button>'
-        )
-    selector_html = ('<div class="field-label" style="margin-top: 28px;">Spots</div>'
-                      '<div class="spot-grid">' + ''.join(tiles) + '</div>')
-
-    notes_html = ('<div class="field-label">Notes</div>'
-                  '<p class="logline-text">Prototype page &mdash; checking this layout and that these '
-                  'Vimeo embeds play on the preview domain. Not part of the live site.</p>')
-
-    nav_html = '<a class="back-link" href="../commercial.html">Back</a>'
-    body = [
-        '<div class="detail-wrap">',
-        '<div class="detail-head">',
-        '<div class="detail-head-nav">' + nav_html + '</div>',
-        '<h1 class="detail-title">' + esc(title) + '</h1>',
-        '</div>',
-        '<div class="detail-grid">',
-        '<div class="detail-col-left"><div>' + credits_html + '</div></div>',
-        '<div class="detail-col-center">' + video_html + selector_html + '</div>',
-        '<div class="detail-col-right"><div>' + notes_html + '</div></div>',
-        '</div>',
-        '</div>',
-    ]
-
-    extra_head = '<meta name="robots" content="noindex">'
-    return page(root, title + ' — Test — Bradley Stonesifer',
-                'Internal layout/playback prototype. Not part of the live site.',
-                inner_header(root), ''.join(body), extra_head)
+    p = {
+        'title': title,
+        'slug': slug,
+        'href': 'films/' + slug + '.html',
+        'section': 'commercial',  # -> dd['backHref'] = '../commercial.html'
+        'episodes': episodes,
+        'episodeGalleries': galleries,
+        'episodeDefault': '01',
+        'episodeSelectorHideNumber': True,
+        'episodeSelectorThumbs': True,
+        'noEpisodeGallery': True,
+        'heroDuo': True,
+        'creditsFlatOrder': True,
+        'noindex': True,
+        # TODO description copy — a one-line summary under the hero, left
+        # empty until Bradley provides real copy; nothing renders until it
+        # does (see render_detail_page()'s heroDuo branch).
+        'logline': '',
+    }
+    return render_detail_page(p, 'films', {})
 
 
 def render_about():
@@ -1871,9 +1890,11 @@ def main():
     write('index.html', render_home(all_projects))
     write('about.html', render_about())
     write('commercial.html', render_commercial_page(all_projects))
-    # Prototype only — not part of all_projects/CATS, not linked from any
-    # nav/grid/collage, noindex'd. See render_test_copilot_page().
-    write('films/test-copilot.html', render_test_copilot_page())
+    # Hidden campaign pages — not part of all_projects/CATS, not linked
+    # from any nav/grid/collage/the Commercial page yet, noindex'd. See
+    # render_campaign_page()/CAMPAIGN_PAGES in data.py.
+    for cp in CAMPAIGN_PAGES:
+        write('films/' + cp['slug'] + '.html', render_campaign_page(cp['title'], cp['slug'], cp['spots']))
     for cat_key in ('narrative', 'documentary', 'music_video'):
         write('films/' + CAT_FILENAME[cat_key], render_category_page(cat_key, groups))
 
@@ -1889,7 +1910,7 @@ def main():
                 write(p['href'], render_detail_page(p, folder, next_map))
 
     copy_assets()
-    print('Built', 7 + len(all_projects), 'pages for', len(all_projects), 'projects.')
+    print('Built', 6 + len(CAMPAIGN_PAGES) + len(all_projects), 'pages for', len(all_projects), 'projects.')
 
 
 if __name__ == '__main__':
