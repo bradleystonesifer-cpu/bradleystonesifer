@@ -623,8 +623,8 @@ def page(root, title, description, header_html, body_html, extra_head=''):
 ASSET_CACHE_BUST = {
     'assets/images/poster-microsoft-philanthropies-mary-mwende.jpg': 2,
     'assets/images/poster-microsoft-philanthropies-mary-mwende-thumb.jpg': 2,
-    'assets/images/poster-re-purpose.jpg': 2,
-    'assets/images/poster-re-purpose-thumb.jpg': 2,
+    'assets/images/poster-re-purpose.jpg': 3,
+    'assets/images/poster-re-purpose-thumb.jpg': 3,
 }
 
 
