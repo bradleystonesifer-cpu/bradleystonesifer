@@ -480,23 +480,23 @@ def build_collage_pools(all_projects):
         episodes_by_n = {e['n']: e['title'] for e in (p.get('episodes') or [])}
         for eg in (p.get('episodeGalleries') or []):
             folder = eg.get('folder')
-            files = load_misfits_manifest().get(folder) or []
+            files = load_episode_manifest(p['slug']).get(folder) or []
             if not files:
                 continue
             wide = [f for f in files if (f['w'] / f['h']) > 1.5]
             narrow = [f for f in files if (f['w'] / f['h']) <= 1.5]
             if folder in EPISODE_VISUAL_GROUP:
                 if wide:
-                    wide = order_by_similar_look(folder, wide)
+                    wide = order_by_similar_look(p['slug'], folder, wide)
                 if narrow:
-                    narrow = order_by_similar_look(folder, narrow)
+                    narrow = order_by_similar_look(p['slug'], folder, narrow)
             # No SCRIPTED_POOL_MIN_WIDTH filter here (unlike narrative
             # galleryImages below) — most episodes' processed stills run
             # under that 1500px bar, which cut the collage's pool of
             # distinct Misfits episodes down to 4 of 8 for no quality
             # reason specific to this use (they're full-size everywhere
             # else on the episode's own gallery page).
-            images = ['assets/images/misfits-and-monsters/' + folder + '/' + f['file']
+            images = ['assets/images/' + p['slug'] + '/' + folder + '/' + f['file']
                       for f in (wide + narrow)]
             if images:
                 ep_title = p['title'] + ' — ' + episodes_by_n.get(eg.get('n'), folder)
@@ -736,13 +736,16 @@ def vimeo_dnt_url(url):
 
 
 def render_video_player(p, aspect='16/9', root=''):
-    """Vimeo facade player for every detail page except the five that
+    """Vimeo facade player for every detail page except the three that
     already have one via the older videoEmbed/secondVideoEmbed mechanism
-    (the-vicious-kind, hit-and-run, spork, both Re:Purpose titles) — those
-    are left completely alone by checking for videoEmbed first.
+    (the-vicious-kind, hit-and-run, spork) — those are left completely
+    alone by checking for videoEmbed first. (Re:Purpose also has a
+    videoEmbed-shaped per-episode setup, but it's an episodic series page
+    rendered by render_detail_page()'s own episode-video branch — this
+    function is never even called for it.)
 
     Separate markup/data-attributes/JS from render_video_block() above on
-    purpose, so this never touches those five pages' elements or behavior.
+    purpose, so this never touches those three pages' elements or behavior.
     Reuses the same .video-wrap / .video-thumb-overlay / .play-btn /
     .play-btn-tri CSS classes for visual consistency.
     """
@@ -924,24 +927,25 @@ def render_gallery_mobile(root, dd, title, slug=None):
 
 
 EPISODE_FEATURED_COUNT = 8
-_MISFITS_MANIFEST = None
+_EPISODE_MANIFESTS = {}
 
 
-def load_misfits_manifest():
-    """site/assets/images/misfits-and-monsters/manifest.json: {folder:
-    [{file, w, h}, ...]} — real dimensions for the per-episode gallery
-    selector's justified-row (desktop) / 2-col (mobile) layouts. Cached
-    after the first successful read; returns {} if the branch's images
-    haven't been checked out (so a build never hard-fails over it)."""
-    global _MISFITS_MANIFEST
-    if _MISFITS_MANIFEST is None:
-        path = os.path.join(SITE_DIR, 'assets/images/misfits-and-monsters/manifest.json')
+def load_episode_manifest(slug):
+    """site/assets/images/<slug>/manifest.json: {folder: [{file, w, h}, ...]}
+    — real dimensions for a project's per-episode gallery selector's
+    justified-row (desktop) / 2-col (mobile) layouts. Originally Misfits &
+    Monsters-only (hence the shape); now shared by any episodic project
+    (e.g. Re:Purpose), keyed by slug. Cached per slug after the first
+    successful read; returns {} if that project's images branch hasn't
+    been checked out (so a build never hard-fails over it)."""
+    if slug not in _EPISODE_MANIFESTS:
+        path = os.path.join(SITE_DIR, 'assets/images', slug, 'manifest.json')
         try:
             with open(path) as f:
-                _MISFITS_MANIFEST = json.load(f)
+                _EPISODE_MANIFESTS[slug] = json.load(f)
         except Exception:
-            _MISFITS_MANIFEST = {}
-    return _MISFITS_MANIFEST
+            _EPISODE_MANIFESTS[slug] = {}
+    return _EPISODE_MANIFESTS[slug]
 
 
 # Folders whose stills get reordered by visual similarity (see
@@ -962,7 +966,7 @@ def _color_signature(path, size=(12, 7)):
         return None
 
 
-def order_by_similar_look(folder, files):
+def order_by_similar_look(slug, folder, files):
     """Greedy nearest-neighbor chain over a small per-image color/
     composition signature (a resized-down RGB pixel grid) — groups
     visually similar stills together (bright outdoor shots, dark
@@ -971,7 +975,7 @@ def order_by_similar_look(folder, files):
     can't be read (e.g. the branch's images aren't checked out)."""
     sigs = {}
     for f in files:
-        path = os.path.join(SITE_DIR, 'assets/images/misfits-and-monsters', folder, f['file'])
+        path = os.path.join(SITE_DIR, 'assets/images', slug, folder, f['file'])
         sig = _color_signature(path)
         if sig is None:
             return files
@@ -990,75 +994,94 @@ def order_by_similar_look(folder, files):
     return ordered
 
 
-EPISODE_GALLERY_PREFERRED_DEFAULT = '02'  # "02" was the first episode with stills; kept as the default even after episode 1 got its own gallery, so the page doesn't silently change which one opens
-
-
 def _episode_gallery_default(p):
     """The preferred default episode if it has a stills folder, else the
     first episode that does (or just the first entry if somehow none
     do) — shared between render_episode_selector and
-    render_episode_panels so both agree on which one starts active."""
+    render_episode_panels so both agree on which one starts active.
+    Per-project override via p['episodeDefault'] (e.g. Misfits & Monsters
+    sets "02" to keep its existing default even though episode 1 now also
+    has a gallery; Re:Purpose sets "01" for Afrobeat)."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return None
     by_n = {g['n']: g for g in galleries}
-    preferred = by_n.get(EPISODE_GALLERY_PREFERRED_DEFAULT)
+    preferred = by_n.get(p.get('episodeDefault'))
     if preferred and preferred.get('folder'):
-        return EPISODE_GALLERY_PREFERRED_DEFAULT
+        return p['episodeDefault']
     return next((g['n'] for g in galleries if g.get('folder')), None) or galleries[0]['n']
 
 
-def render_episode_selector(p):
-    """Episode selector buttons for Misfits & Monsters — its own
-    full-width row directly below the detail-grid (credits | key art |
-    logline+press), above the episode panels it controls. Styled like
-    the commercial pages' multi-video selector. The panels (title,
-    synopsis, gallery) render separately via render_episode_panels(),
-    wired together in main.js by their own top-level selectors
-    (data-episode-select-row / data-episode-panels), not by DOM nesting,
-    since they're not DOM siblings."""
+def render_episode_selector(p, root=''):
+    """Episode selector buttons — originally Misfits & Monsters-only, now
+    shared by any episodic project (e.g. Re:Purpose). Its own full-width
+    row directly below the detail-grid (credits | key art | logline+press),
+    above the episode panels it controls. Styled like the commercial
+    pages' multi-video selector. The panels (title, synopsis, gallery)
+    render separately via render_episode_panels(), wired together in
+    main.js by their own top-level selectors (data-episode-select-row /
+    data-episode-panels), not by DOM nesting, since they're not DOM
+    siblings.
+
+    When an episode carries its own videoEmbed (Re:Purpose; Misfits'
+    episodes don't), its button also carries data-ep-video-src/-thumb/
+    -title so main.js can swap the single top video-wrap's facade without
+    a reload — see the per-episode video branch in render_detail_page()
+    and the matching JS in the episode-select block of main.js."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return ''
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
     default_n = _episode_gallery_default(p)
+    hide_number = p.get('episodeSelectorHideNumber')
 
     buttons = []
     for g in galleries:
         n = g['n']
-        title = episodes_by_n.get(n, {}).get('title', '')
+        info = episodes_by_n.get(n, {})
+        title = info.get('title', '')
         is_default = n == default_n
         btn_cls = 'video-select-btn ep-select-btn' + (' active' if is_default else '')
+        video_attrs = ''
+        if info.get('videoEmbed'):
+            thumb = asset(root, info.get('videoThumb') or p.get('image') or '')
+            vtitle = (p['title'] + ' — ' + title) if title else p['title']
+            video_attrs = (' data-ep-video-src="' + esc(info['videoEmbed']) + '"'
+                            + ' data-ep-video-thumb="' + esc(thumb) + '"'
+                            + ' data-ep-video-title="' + esc(vtitle) + '"')
+        label = esc(title) if hide_number else (esc(n) + ' ' + esc(title))
         buttons.append(
-            '<button type="button" class="' + btn_cls + '" data-ep-select="' + esc(n)
-            + '" aria-pressed="' + ('true' if is_default else 'false') + '">'
-            + esc(n) + ' ' + esc(title) + '</button>'
+            '<button type="button" class="' + btn_cls + '" data-ep-select="' + esc(n) + '"'
+            + video_attrs + ' aria-pressed="' + ('true' if is_default else 'false') + '">'
+            + label + '</button>'
         )
 
     return '<div class="episode-select-row" data-episode-select-row>' + ''.join(buttons) + '</div>'
 
 
 def render_episode_panels(root, p):
-    """Full-width episode panels for Misfits & Monsters — one per
-    episode, swapped by the selector buttons above (JS, no reload). Each
-    panel's stills render as a single uniform CSS grid (3 columns desktop,
-    2 at 900px and below — see .ep-grid in style.css): every tile is a
-    16:9 box with object-fit: cover, so a 4:3 still (episode 2's news-
-    broadcast frames) crops to fit rather than letterboxing, and every
-    row — including a sparse last row after Show more — uses identical
-    tile sizes. Reuses the same .gm-cell/.gm-more/.gm-data wiring and
-    shared lightbox as every other gallery page, just with its own
-    collapse-on-episode-switch behavior layered on in main.js.
+    """Full-width episode panels — originally Misfits & Monsters-only, now
+    shared by any episodic project (e.g. Re:Purpose), keyed off p['slug']
+    for its manifest/image paths. One panel per episode, swapped by the
+    selector buttons above (JS, no reload). Each panel's stills render as
+    a single uniform CSS grid (3 columns desktop, 2 at 900px and below —
+    see .ep-grid in style.css): every tile is a 16:9 box with object-fit:
+    cover, so a 4:3 still (Misfits episode 2's news-broadcast frames)
+    crops to fit rather than letterboxing, and every row — including a
+    sparse last row after Show more — uses identical tile sizes. Reuses
+    the same .gm-cell/.gm-more/.gm-data wiring and shared lightbox as
+    every other gallery page, just with its own collapse-on-episode-switch
+    behavior layered on in main.js.
     Episode titles/synopses are reused from the existing "episodes" list
-    by matching "n" — never duplicated here. Episodes with no folder yet
-    (1 and 8) still get a real, clickable panel — title, synopsis, and a
-    "Stills coming soon" note — rather than being disabled or hidden, so
-    the full 8-episode structure and every #ep-NN hash link works."""
+    by matching "n" — never duplicated here. A Misfits episode with no
+    folder yet still gets a real, clickable panel — title, synopsis, and
+    a "Stills coming soon" note — rather than being disabled or hidden,
+    so the full episode structure and every #ep-NN hash link works."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return ''
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
-    manifest = load_misfits_manifest()
+    manifest = load_episode_manifest(p['slug'])
     default_n = _episode_gallery_default(p)
 
     panels = []
@@ -1088,13 +1111,13 @@ def render_episode_panels(root, p):
             raw_narrow = [f for f in manifest.get(folder, []) if (f['w'] / f['h']) <= 1.5]
             if folder in EPISODE_VISUAL_GROUP:
                 if raw_wide:
-                    raw_wide = order_by_similar_look(folder, raw_wide)
+                    raw_wide = order_by_similar_look(p['slug'], folder, raw_wide)
                 if raw_narrow:
-                    raw_narrow = order_by_similar_look(folder, raw_narrow)
+                    raw_narrow = order_by_similar_look(p['slug'], folder, raw_narrow)
             files = raw_wide + raw_narrow
             items, cells = [], []
             for i, f in enumerate(files):
-                url = asset(root, 'assets/images/misfits-and-monsters/' + folder + '/' + f['file'])
+                url = asset(root, 'assets/images/' + p['slug'] + '/' + folder + '/' + f['file'])
                 alt = (title or ('Episode ' + n)) + ' — still ' + str(i + 1)
                 items.append({'url': url, 'alt': alt})
                 if i < EPISODE_FEATURED_COUNT:
@@ -1391,10 +1414,43 @@ def render_detail_page(p, current_folder, next_map):
     dd = detail_data(p)
     aspect = p.get('videoAspect', '16/9')
 
-    left_html = render_credit_groups(dd['creditGroups']) if dd['creditGroups'] else ''
-    center_html = (render_video_player(p, aspect, root)
-                   or render_static_video_thumb(p, aspect, root)
-                   or render_key_art(p, root, aspect))
+    # Per-episode video + credits (Re:Purpose): when any episode in
+    # "episodes" carries its own videoEmbed, the top-of-page video and
+    # credits come from the episodes instead of project-level fields —
+    # Misfits & Monsters has episodeGalleries too but its episodes have no
+    # videoEmbed, so it's completely unaffected and renders exactly as
+    # before via the normal branch below. The video renders just once (the
+    # default episode's — main.js swaps its facade in place using the
+    # data-ep-video-* attributes render_episode_selector() put on each
+    # button, so there's never more than one live/loadable player on the
+    # page); credits render once per episode, toggled by [hidden] the same
+    # way the gallery panels already are.
+    episodes_list = p.get('episodes') or []
+    has_episode_video = any(e.get('videoEmbed') for e in episodes_list)
+    if has_episode_video:
+        default_n = _episode_gallery_default(p)
+        left_blocks = []
+        center_html = ''
+        for e in episodes_list:
+            n = e.get('n')
+            is_default = n == default_n
+            ep_credits = e.get('credits') or []
+            if ep_credits:
+                linked = with_links(ep_credits, p['title'])
+                groups = group_credits(linked)
+                cred_html = render_credit_groups(groups)
+                left_blocks.append('<div data-episode-credits="' + esc(n) + '"'
+                                    + ('' if is_default else ' hidden') + '>' + cred_html + '</div>')
+            if is_default and e.get('videoEmbed'):
+                synthetic = {'videoEmbed': e['videoEmbed'], 'videoThumb': e.get('videoThumb'),
+                             'image': p.get('image'), 'title': p['title']}
+                center_html = render_video_block(synthetic, 'first', aspect, root)
+        left_html = ''.join(left_blocks)
+    else:
+        left_html = render_credit_groups(dd['creditGroups']) if dd['creditGroups'] else ''
+        center_html = (render_video_player(p, aspect, root)
+                       or render_static_video_thumb(p, aspect, root)
+                       or render_key_art(p, root, aspect))
     right_parts = []
     if dd['logline']:
         right_parts.append('<div class="field-label">Logline</div><p class="logline-text">' + esc(dd['logline']) + '</p>')
@@ -1438,7 +1494,7 @@ def render_detail_page(p, current_folder, next_map):
 
     if p.get('episodeGalleries'):
         body.append('<div class="field-label">Episodes</div>')
-        body.append(render_episode_selector(p))
+        body.append(render_episode_selector(p, root))
         body.append(render_episode_panels(root, p))
     else:
         body.append(render_gallery(root, dd, p['title'], p.get('slug')))

@@ -94,14 +94,43 @@ CATS = [
              "image": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1612234325220-O8C67MGH7VNW1PB1H8TW/Screen+Shot+2021-02-01+at+6.51.08+PM.png",
              "image2": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1612234322741-8YA2D0032ACIT493FE9O/Screen+Shot+2021-02-01+at+6.49.37+PM.png",
              "image3": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1612234323361-MA4P4HMFJDAJ05MFHILC/Screen+Shot+2021-02-01+at+6.50.45+PM.png"},
-            {"title": "Re:Purpose - Afro Beat", "note": "",
-             "image": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1612234972762-5R8QI6IVCGJVL5IYUTCS/Screen+Shot+2021-02-01+at+7.00.06+PM.png",
-             "image2": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1612234975998-17AIWGWY3UE33LGQ3F34/Screen+Shot+2021-02-01+at+7.01.07+PM.png",
-             "image3": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1612234973013-135ECRNSUZLTJTIM0CJV/Screen+Shot+2021-02-01+at+7.02.11+PM.png"},
-            {"title": "Re:Purpose - Farriers", "note": "",
-             "image": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1657831588893-O9XBFO16837VC0QTEB08/Screen+Shot+2022-07-14+at+1.46.14+PM.png",
-             "image2": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1657831589195-YM2W165EF57VOS4HJUKC/Screen+Shot+2022-07-14+at+1.45.11+PM.png",
-             "image3": "https://images.squarespace-cdn.com/content/v1/55395793e4b01dde7b68c0b0/1657831590313-2JHBSRLH1GDDOS0BY8AP/Screen+Shot+2022-07-14+at+1.44.25+PM.png"},
+            # Re:Purpose - Afro Beat and Re:Purpose - Farriers merged into one
+            # series page (slug "re-purpose"), built like Misfits & Monsters:
+            # an episode selector + panels, two episodes, each with its own
+            # video/credits/gallery (see OVERRIDES["documentary-5"] and the
+            # generalized episode machinery in build.py). image/image2/image3
+            # below feed only the home-collage random pool (one appearance,
+            # same as every other documentary project) — the detail page
+            # itself has no poster column, and its real poster (grid tile
+            # only) is wired via posterImage/posterThumb in OVERRIDES.
+            {"title": "Re:Purpose", "note": "",
+             "image": "assets/images/re-purpose/ep-01/ep-01-01.jpg",
+             "image2": "assets/images/re-purpose/ep-01/ep-01-02.jpg",
+             "image3": "assets/images/re-purpose/ep-02/ep-02-01.jpg",
+             "episodes": [
+                 {"n": "01", "title": "Afrobeat",
+                  "synopsis": "Dance instructor Brandie Randolph of Inglewood, California holds a Master's in Kinesiology and has more than 16 years of experience teaching Samba, Haitian, Caribbean and modern dance.",
+                  "videoEmbed": "https://player.vimeo.com/video/140062680?badge=0&autopause=0&player_id=0&app_id=58479",
+                  "videoThumb": "https://i.vimeocdn.com/video/536467857-25cc8687bcb676e0c60e71ab551e00cd3c4fa0d4b67c3f4db6d361b438b46f86-d_1280",
+                  "credits": [
+                      {"k": "Director", "v": "Emily Bloom"},
+                      {"k": "Production Company", "v": "Island Creek Pictures"},
+                      {"k": "Subject", "v": "Brandie Randolph"},
+                      {"k": "Editor", "v": "Chase Kenney"},
+                      {"k": "Broadcast", "v": "PBS, Woman in Focus"},
+                  ]},
+                 {"n": "02", "title": "Farriers",
+                  "synopsis": "Southern California horseshoer Bob Phalen works alongside his son, Brant, in a portrait of the quiet, aesthetic precision of traditional horseshoeing.",
+                  "videoEmbed": "https://player.vimeo.com/video/50266043?badge=0&autopause=0&player_id=0&app_id=58479",
+                  "videoThumb": "https://i.vimeocdn.com/video/518113682-046663fd2e800c1df730eefc8188451bd76a37424ff2e7436efdd05c73e0a0f6-d_1280",
+                  "credits": [
+                      {"k": "Director", "v": "Emily Bloom"},
+                      {"k": "Production Company", "v": "Island Creek Pictures"},
+                      {"k": "Subjects", "v": "Bob and Brant Phalen"},
+                      {"k": "Editor", "v": "Patrick Chapman"},
+                      {"k": "Broadcast", "v": "PBS, Made By Hand"},
+                  ]},
+             ]},
         ],
     },
     # Music Video detail pages use the simplified video+stills template (no
@@ -505,6 +534,10 @@ OVERRIDES = {
         # ep-NN/, manifest.json for each still's real w/h — all 8 episodes
         # now have a folder). Titles/synopses are reused from the "episodes"
         # list above by matching "n" — not duplicated here.
+        # episodeDefault: "02" was the first episode with stills; kept as
+        # the default even after episode 1 got its own gallery, so the page
+        # doesn't silently change which one opens.
+        "episodeDefault": "02",
         "episodeGalleries": [
             {"n": "01", "folder": "ep-01"},
             {"n": "02", "folder": "ep-02"},
@@ -718,24 +751,28 @@ OVERRIDES = {
         "watchLabel": "Watch",
         "watchUrl": "https://www.justwatch.com/us/movie/the-youth-governor",
     },
-    "documentary-5": {  # Re:Purpose - Afro Beat
-        "videoEmbed": "https://player.vimeo.com/video/140062680?badge=0&autopause=0&player_id=0&app_id=58479",
-        "videoThumb": "https://i.vimeocdn.com/video/536467857-25cc8687bcb676e0c60e71ab551e00cd3c4fa0d4b67c3f4db6d361b438b46f86-d_1280",
-        "overrideCredits": [
-            {"k": "Director", "v": "Emily Bloom"},
-            {"k": "Subject", "v": "Brandie Randolph"},
+    "documentary-5": {  # Re:Purpose (merged series page — was two separate
+                        # projects, Re:Purpose - Afro Beat / - Farriers)
+        # Real poster (site/assets/images/poster-re-purpose.jpg), same
+        # posterImage/posterThumb pattern as every other project. Used only
+        # for the Documentary grid tile and (if ever picked) a home-collage
+        # poster slot — the detail page itself has no poster column, same
+        # as Misfits & Monsters.
+        "posterImage": "assets/images/poster-re-purpose.jpg",
+        "posterThumb": "assets/images/poster-re-purpose-thumb.jpg",
+        "logline": "RE:PURPOSE is a short documentary series profiling dedicated artisans, craftspeople and instructors, exploring their traditional skills, personal philosophies and devotion to their work. Aired on PBS as part of Woman in Focus and Made By Hand.",
+        # No Watch button — both episodes play on-site, same as Misfits.
+        # Episode titles/synopses/video/credits are reused from the
+        # "episodes" list above (base CATS entry) by matching "n" — not
+        # duplicated here, same pattern as Misfits & Monsters.
+        "episodeDefault": "01",  # Afrobeat
+        # Button labels are just the episode title ("Afrobeat"/"Farriers"),
+        # not prefixed with "01 "/"02 " the way Misfits' are.
+        "episodeSelectorHideNumber": True,
+        "episodeGalleries": [
+            {"n": "01", "folder": "ep-01"},
+            {"n": "02", "folder": "ep-02"},
         ],
-        # todo: production company, logline still needed
-    },
-    "documentary-6": {  # Re:Purpose - Farriers
-        "videoEmbed": "https://player.vimeo.com/video/50266043?badge=0&autopause=0&player_id=0&app_id=58479",
-        "videoThumb": "https://i.vimeocdn.com/video/518113682-046663fd2e800c1df730eefc8188451bd76a37424ff2e7436efdd05c73e0a0f6-d_1280",
-        "overrideCredits": [
-            {"k": "Director", "v": "Emily Bloom"},
-            {"k": "Production Company", "v": "Island Creek Pictures"},
-            {"k": "Subjects", "v": "Bob and Brant Phalen"},
-        ],
-        # todo: logline still needed
     },
 }
 
@@ -836,10 +873,13 @@ CATEGORY_ORDER = {
 #
 # the-vicious-kind is intentionally NOT here (it's the locked benchmark
 # layout and keeps its own videoEmbed/secondVideoEmbed wiring in OVERRIDES,
-# untouched). hit-and-run, spork, and both Re:Purpose titles are also left
-# out on purpose — they already have a working Vimeo facade player via that
-# same older OVERRIDES mechanism (render_video_player() checks for that
-# first and leaves those five pages completely alone).
+# untouched). hit-and-run and spork are also left out on purpose — they
+# already have a working Vimeo facade player via that same older OVERRIDES
+# mechanism (render_video_player() checks for that first and leaves those
+# three pages completely alone). Re:Purpose isn't here either, but for a
+# different reason: it's an episodic series page (per-episode videoEmbed on
+# the "episodes" list), rendered entirely by the generalized episode
+# machinery in build.py — render_video_player() is never even called for it.
 def _vt(video_id):
     """https://i.vimeocdn.com/video/<ID>-d_1280 thumbnail URL."""
     return "https://i.vimeocdn.com/video/" + video_id + "-d_1280"
@@ -916,7 +956,7 @@ VIDEOS = {
     # yet for this new video, so the facade falls back to the project's
     # still (p.get('image')) until one is provided.
     "almost-kings": [{"url": "https://player.vimeo.com/video/1234196372?h=0267df5bf3"}],
-    # films — documentary (re-purpose-afro-beat / re-purpose-farriers excluded, see note above)
+    # films — documentary (re-purpose excluded, see note above)
     "call-me-lucky": [{"url": "https://player.vimeo.com/video/135433937?h=c4e54b27a5",
                         "thumb": _vt("529370370-05cddb21a30bd1109b08cec21aa0897daa834706fbe71203f2e0b05f16f9a93d")}],
     "fire-on-the-hill": [{"url": "https://player.vimeo.com/video/325276727",

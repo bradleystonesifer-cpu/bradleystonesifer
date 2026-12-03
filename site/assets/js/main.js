@@ -14,8 +14,11 @@
   }
 
   // Click-to-play video embeds: swap a thumbnail + play button for a live
-  // iframe on click, with autoplay enabled (Vimeo/YouTube).
-  document.querySelectorAll('[data-video-thumb]').forEach(function (thumb) {
+  // iframe on click, with autoplay enabled (Vimeo/YouTube). Pulled out as
+  // a named function (not just an inline forEach callback) so the
+  // per-episode video-select logic further down (Re:Purpose) can rebind
+  // it to a facade button it builds dynamically when swapping episodes.
+  function bindVideoThumbClick(thumb) {
     thumb.addEventListener('click', function () {
       var wrap = thumb.closest('[data-video-wrap]');
       if (!wrap) return;
@@ -32,7 +35,8 @@
       wrap.innerHTML = '';
       wrap.appendChild(iframe);
     });
-  });
+  }
+  document.querySelectorAll('[data-video-thumb]').forEach(bindVideoThumbClick);
 
   // Pull each project's real Vimeo thumbnail (falls back to the static still
   // already in the page markup if the fetch fails or the video is YouTube).
@@ -332,6 +336,59 @@
     });
     var buttons = epSelectorRow.querySelectorAll('[data-ep-select]');
 
+    // Per-episode video (Re:Purpose; Misfits' episodes carry no
+    // data-ep-video-* attributes, so epVideoData stays empty and none of
+    // this does anything for it). One persistent video-wrap on the page
+    // (server-rendered with the default episode's facade) gets its
+    // data-embed-src and facade (thumb + play button) rebuilt in place
+    // when the visitor picks a different episode — never more than one
+    // live/loadable player at a time, and switching away from a playing
+    // episode naturally stops it (its iframe is discarded, not just
+    // hidden).
+    var videoWrap = document.querySelector('[data-video-wrap]');
+    var epVideoData = {};
+    buttons.forEach(function (b) {
+      var src = b.getAttribute('data-ep-video-src');
+      if (src) {
+        epVideoData[b.getAttribute('data-ep-select')] = {
+          src: src,
+          thumb: b.getAttribute('data-ep-video-thumb'),
+          title: b.getAttribute('data-ep-video-title') || ''
+        };
+      }
+    });
+
+    function setEpisodeVideo(n) {
+      var vd = epVideoData[n];
+      if (!vd || !videoWrap) return;
+      videoWrap.setAttribute('data-embed-src', vd.src);
+      videoWrap.innerHTML = '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'video-thumb-overlay';
+      btn.setAttribute('data-video-thumb', '');
+      btn.setAttribute('aria-label', 'Play');
+      var thumbImg = document.createElement('img');
+      thumbImg.src = vd.thumb;
+      thumbImg.alt = vd.title;
+      thumbImg.loading = 'lazy';
+      thumbImg.decoding = 'async';
+      thumbImg.setAttribute('draggable', 'false');
+      var playWrap = document.createElement('div');
+      playWrap.className = 'play-btn';
+      playWrap.innerHTML = '<div class="play-btn-tri"></div>';
+      btn.appendChild(thumbImg);
+      btn.appendChild(playWrap);
+      videoWrap.appendChild(btn);
+      bindVideoThumbClick(btn);
+      btn.addEventListener('mouseenter', preconnectVimeo, { once: true });
+      btn.addEventListener('focus', preconnectVimeo, { once: true });
+    }
+    // Starts equal to the server-rendered default so the very first
+    // activate() call (same episode) doesn't needlessly tear down and
+    // rebuild a facade that's already correct.
+    var currentVideoEpisode = epPanelsWrap.getAttribute('data-default-episode');
+
     function collapsePanel(panel) {
       var moreBtn = panel.querySelector('[data-gm-more]');
       panel.querySelectorAll('.gm-cell').forEach(function (cell) {
@@ -367,6 +424,13 @@
         var active = b.getAttribute('data-ep-select') === n;
         b.classList.toggle('active', active);
         b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (n !== currentVideoEpisode) {
+        setEpisodeVideo(n);
+        currentVideoEpisode = n;
+      }
+      document.querySelectorAll('[data-episode-credits]').forEach(function (block) {
+        block.hidden = block.getAttribute('data-episode-credits') !== n;
       });
       if (updateHash && history.replaceState) {
         history.replaceState(null, '', '#ep-' + n);
