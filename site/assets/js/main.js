@@ -430,6 +430,21 @@
         b.classList.toggle('active', active);
         b.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
+      // Thumbnail selector (hidden campaign pages) scrolls horizontally
+      // when its thumbnails don't fit — keep the active one centered in
+      // view. Only that variant: Misfits/Re:Purpose's rows are untouched.
+      if (epSelectorRow.classList.contains('episode-select-row--thumbs') &&
+          epSelectorRow.scrollWidth > epSelectorRow.clientWidth) {
+        buttons.forEach(function (b) {
+          if (b.getAttribute('data-ep-select') !== n) return;
+          var rr = epSelectorRow.getBoundingClientRect();
+          var br = b.getBoundingClientRect();
+          epSelectorRow.scrollTo({
+            left: epSelectorRow.scrollLeft + (br.left - rr.left) - (rr.width - br.width) / 2,
+            behavior: updateHash ? 'smooth' : 'auto'
+          });
+        });
+      }
       if (n !== currentVideoEpisode) {
         setEpisodeVideo(n);
         currentVideoEpisode = n;

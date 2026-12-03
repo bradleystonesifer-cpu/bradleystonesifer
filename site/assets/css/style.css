@@ -939,9 +939,8 @@ button.video-thumb-overlay {
 
 @media (max-width: 600px) {
   /* Not .episode-select-row--thumbs (the hidden Microsoft 365/Be The
-     Pilot campaign pages) — that variant should wrap to a second row at
-     narrow widths instead of scrolling horizontally like Misfits &
-     Monsters/Re:Purpose's text-pill selector does here. */
+     Pilot campaign pages) — that variant has its own scrolling-row rules
+     (see .episode-select-row--thumbs above) at every width. */
   .episode-select-row:not(.episode-select-row--thumbs) { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
   .episode-select-row:not(.episode-select-row--thumbs) .ep-select-btn { flex: 0 0 auto; white-space: nowrap; }
   .episode-panels { margin-top: 20px; }
@@ -1024,6 +1023,30 @@ button.video-thumb-overlay {
 }
 .ep-select-btn--thumb.active .ep-select-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ep-select-btn--thumb.active .ep-select-label { color: var(--ink); }
+/* The thumbnail row sits directly under the player (inside the same
+   column — see heroDuo in render_detail_page()), centered, and scrolls
+   horizontally (no visible scrollbar) instead of wrapping when the
+   thumbnails don't fit; main.js keeps the active one scrolled into view.
+   Centering uses auto margins on the first/last button rather than
+   justify-content: center, which would clip the unreachable left edge of
+   an overflowing row. The padding keeps the active thumb's outline from
+   being clipped by overflow. */
+.episode-select-row--thumbs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.episode-select-row--thumbs::-webkit-scrollbar { display: none; }
+.episode-select-row--thumbs .ep-select-btn { flex: 0 0 auto; }
+.episode-select-row--thumbs .ep-select-btn:first-child { margin-left: auto; }
+.episode-select-row--thumbs .ep-select-btn:last-child { margin-right: auto; }
+/* Same width as the (possibly viewport-height-capped) player above it, so
+   the two share left/right edges. */
+@media (min-width: 701px) {
+  .detail-wrap--campaign .detail-col-center .episode-select-row--thumbs { width: min(100%, calc((100vh - 210px) * 16 / 9)); margin-left: auto; margin-right: auto; }
+}
 
 .selects-wrap { max-width: 1100px; margin: 40px auto 0; }
 .selects-video { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: 2.35 / 1; background: #000; }
