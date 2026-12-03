@@ -434,7 +434,11 @@ ul { margin: 0; padding: 0; }
    side padding instead of the shared --gutter, which tops out at 84px)
    so there's more room for the bigger player these two pages want; every
    other project page's .detail-wrap is untouched. */
-.detail-wrap--campaign { max-width: 1600px; margin: 12px auto 0; padding: 0 clamp(24px, 2vw, 32px) 90px; }
+/* --campaign-chrome: everything on the page besides the player's own height
+   (header+title above ~185px, EPISODES label and thumbnail row below, ~40px
+   spacing) — the player's max height is 100vh minus this, so player +
+   thumbnail row fit on one screen; see the width rules further down. */
+.detail-wrap--campaign { --campaign-chrome: 360px; max-width: 1600px; margin: 12px auto 0; padding: 0 clamp(24px, 2vw, 32px) 90px; }
 .detail-head {
   margin: 0 0 26px;
   display: flex;
@@ -518,7 +522,7 @@ ul { margin: 0; padding: 0; }
    typical portrait phone a full-width 16:9 box is already much shorter
    than the viewport, so no cap is needed there. */
 @media (min-width: 701px) {
-  .detail-wrap--campaign .video-wrap { width: min(100%, calc((100vh - 210px) * 16 / 9)); margin: 0 auto; }
+  .detail-wrap--campaign .video-wrap { width: min(100%, calc((100vh - var(--campaign-chrome)) * 16 / 9)); margin: 0 auto; }
 }
 /* Mobile: player first, credits below — reverses the visual order only
    (DOM order, and so reading/tab order, stays credits-then-video); every
@@ -1039,13 +1043,24 @@ button.video-thumb-overlay {
   -webkit-overflow-scrolling: touch;
 }
 .episode-select-row--thumbs::-webkit-scrollbar { display: none; }
-.episode-select-row--thumbs .ep-select-btn { flex: 0 0 auto; }
+/* Thumbnails shrink (down to ~64px wide) to fit the player's width before
+   the row falls back to scrolling. */
+.episode-select-row--thumbs .ep-select-btn { flex: 0 1 106px; min-width: 76px; }
+.episode-select-row--thumbs .ep-select-thumb { width: 100%; }
+.episode-select-row--thumbs .ep-select-label { text-align: center; }
+/* Spacing around the EPISODES label: ~20px below the player, ~12px to the
+   thumbnails (the row's own 4px padding makes up the rest of the 12). */
+.detail-wrap--campaign .detail-col-center .field-label { margin: 20px 0 8px; }
+@media (min-width: 701px) {
+  .detail-wrap--campaign .detail-col-center .field-label { width: min(100%, calc((100vh - var(--campaign-chrome)) * 16 / 9)); margin-left: auto; margin-right: auto; }
+}
+.detail-wrap--campaign .detail-col-center .episode-select-row--thumbs { margin-top: 0; }
 .episode-select-row--thumbs .ep-select-btn:first-child { margin-left: auto; }
 .episode-select-row--thumbs .ep-select-btn:last-child { margin-right: auto; }
 /* Same width as the (possibly viewport-height-capped) player above it, so
    the two share left/right edges. */
 @media (min-width: 701px) {
-  .detail-wrap--campaign .detail-col-center .episode-select-row--thumbs { width: min(100%, calc((100vh - 210px) * 16 / 9)); margin-left: auto; margin-right: auto; }
+  .detail-wrap--campaign .detail-col-center .episode-select-row--thumbs { width: min(100%, calc((100vh - var(--campaign-chrome)) * 16 / 9)); margin-left: auto; margin-right: auto; }
 }
 
 .selects-wrap { max-width: 1100px; margin: 40px auto 0; }
