@@ -1050,11 +1050,8 @@ BE_THE_PILOT_SPOTS = [
     {"title": "Confidential", "url": _spot_embed("1074782164", "766b9fc327"),
      "thumb": _vt("2004217430-4b043becd46e9bf619eb49403a73d086f3700e9df010892846df484df707914f"),
      "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
-    {"title": "Block (cs)", "url": _spot_embed("1074781836", "db29ffd5b6"),
+    {"title": "Writers Block", "url": _spot_embed("1074781836", "db29ffd5b6"),
      "thumb": _vt("2004208797-880276b57181ae8ff889f89935848ff148fa68933d772749c322dc6efe712aae"),
-     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
-    {"title": "Block (iw)", "url": _spot_embed("1074782117", "565c19ba9b"),
-     "thumb": _vt("2004217744-50f53650a5899cc3c94f55ffae490cbe466ed0ccbf26255516e58a1b71f09699"),
      "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
 ]
 
