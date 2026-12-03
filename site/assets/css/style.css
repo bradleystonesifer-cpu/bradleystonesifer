@@ -429,6 +429,12 @@ ul { margin: 0; padding: 0; }
 
 /* ============ project detail ============ */
 .detail-wrap { padding: 0 var(--gutter) 90px; margin-top: 12px; width: 100%; }
+/* films/microsoft-365.html, films/be-the-pilot.html only (see heroDuo in
+   build.py's render_detail_page()) — a wider page container (24-32px
+   side padding instead of the shared --gutter, which tops out at 84px)
+   so there's more room for the bigger player these two pages want; every
+   other project page's .detail-wrap is untouched. */
+.detail-wrap--campaign { max-width: 1600px; margin: 12px auto 0; padding: 0 clamp(24px, 2vw, 32px) 90px; }
 .detail-head {
   margin: 0 0 26px;
   display: flex;
@@ -485,18 +491,51 @@ ul { margin: 0; padding: 0; }
    cascade), collapsing this back to a full-width row as normal. */
 .detail-col-right--solo { grid-column: 3; }
 /* heroDuo (opt-in, build.py — the hidden Microsoft 365/Be The Pilot
-   campaign pages): a 2-column hero (credits | video only), the same
-   proportions as the existing <=1150px 2-col tier below, just also above
-   that breakpoint since these pages never have a 3rd/right column to
-   begin with. The <=1150px and <=700px rules already target the plain
-   .detail-grid class, so they still apply identically to a duo page —
-   this only needs to add behavior for the wide (>1150px) tier. */
+   campaign pages): a 2-column hero (credits | video only). The credits
+   column is fit-content (up to 200px, never wider than its own text —
+   "CLIENT"/"PRODUCTION COMPANY" etc. — needs) so the video gets all the
+   remaining width instead of a fixed fraction; this is deliberately
+   narrower than the existing <=1150px 2-col tier's 0.85fr credits
+   column, so it needs its own override there too (a compound selector,
+   since that rule and this one share specificity and are both unscoped
+   by anything else — see below). The <=700px rule still targets the
+   plain .detail-grid class and collapses this to one column same as
+   every other project page; .detail-wrap--campaign reverses the visual
+   stacking order there (video first) — see further down. */
 @media (min-width: 1151px) {
-  .detail-grid--duo { grid-template-columns: minmax(0, 0.85fr) minmax(0, 2fr); }
+  .detail-grid--duo { grid-template-columns: fit-content(200px) 1fr; }
+}
+@media (max-width: 1150px) and (min-width: 701px) {
+  .detail-grid.detail-grid--duo { grid-template-columns: fit-content(200px) 1fr; }
+}
+/* Caps the player's height to whatever's left of the viewport once the
+   header and the selector row below it are accounted for, so the whole
+   frame is visible without scrolling — width: min(100%, <that height
+   converted to a 16:9 width>) shrinks the box (preserving aspect-ratio,
+   set inline by render_video_block()) only when the viewport is short
+   enough that full column width would overflow; otherwise it stays at
+   100% ("all remaining width"). Tablet/desktop only (>=701px) — on a
+   typical portrait phone a full-width 16:9 box is already much shorter
+   than the viewport, so no cap is needed there. */
+@media (min-width: 701px) {
+  .detail-wrap--campaign .video-wrap { width: min(100%, calc((100vh - 210px) * 16 / 9)); margin: 0 auto; }
+}
+/* Mobile: player first, credits below — reverses the visual order only
+   (DOM order, and so reading/tab order, stays credits-then-video); every
+   other project page keeps credits above video at this breakpoint. */
+@media (max-width: 700px) {
+  .detail-wrap--campaign .detail-col-center { order: -1; }
 }
 
 .credit-groups { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0 0 28px; }
 .credit-group { padding: 16px 0; border-bottom: 1px solid var(--hair); }
+/* films/microsoft-365.html, films/be-the-pilot.html only (.detail-wrap--
+   campaign — see render_detail_page()'s heroDuo flag in build.py): each
+   row's divider only as wide as its own label/value text, not the full
+   credits column — a plain block already shrinks to fit-content's widest
+   line (label or value, whichever is longer), so this is the only change
+   needed; every other project page's full-width dividers are untouched. */
+.detail-wrap--campaign .credit-group { width: fit-content; }
 .credit-item { margin-bottom: 14px; }
 .credit-item:last-child { margin-bottom: 0; }
 .credit-key {

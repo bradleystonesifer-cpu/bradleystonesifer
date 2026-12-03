@@ -1576,7 +1576,8 @@ def render_detail_page(p, current_folder, next_map):
 
     nav_html = ('<a class="back-link" href="' + dd['backHref'] + '">' + esc(dd['backLabel']) + '</a>'
                 + render_next_link(current_folder, next_map.get(p['slug'])))
-    body = ['<div class="detail-wrap">',
+    wrap_cls = 'detail-wrap' + (' detail-wrap--campaign' if hero_duo else '')
+    body = ['<div class="' + wrap_cls + '">',
             '<div class="detail-head">',
             '<div class="detail-head-nav">' + nav_html + '</div>',
             # displayTitle: optional override for just this on-page heading

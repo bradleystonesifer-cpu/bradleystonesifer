@@ -997,8 +997,9 @@ def _spot_embed(video_id, h):
 
 
 # Shared by every spot on both pages. Client/Director/Agency only, in
-# display order — no Production Company row yet.
-# TODO production company per spot
+# display order — Production Company is set per spot instead (see each
+# spot's own "credits" override below; _merged_credits() in build.py
+# appends it after Agency since it isn't one of these three keys).
 CAMPAIGN_CREDITS = [
     {"k": "Client", "v": "Microsoft"},
     {"k": "Director", "v": "Walt Becker"},
@@ -1007,38 +1008,54 @@ CAMPAIGN_CREDITS = [
 
 # Each spot may optionally carry its own "credits" list (same {k, v} shape
 # as CAMPAIGN_CREDITS) to override a shared row (matched by "k") or add a
-# new one — see _merged_credits() in build.py. None of the spots below set
-# one yet; nothing here should invent a value that wasn't given.
+# new one — see _merged_credits() in build.py. A spot with no "credits"
+# entry at all (none here lack one today) renders with no Production
+# Company row rather than a blank/dash.
 MICROSOFT_365_SPOTS = [
     {"title": "Hank", "url": _spot_embed("1168568656", "19f158bc84"),
-     "thumb": _vt("2126985474-81f746ae4c9080688efbacb394479774c3da488090a4906ca581974cf5ee7813")},
+     "thumb": _vt("2126985474-81f746ae4c9080688efbacb394479774c3da488090a4906ca581974cf5ee7813"),
+     "credits": [{"k": "Production Company", "v": "Myste River"}]},
     {"title": "Jimmy", "url": _spot_embed("1208207198", "7c49eab519"),
-     "thumb": _vt("2177472691-e3faa01ebf8b3a3a19476f0c6ec12128578490ad84f9c3803512824effbd8c3b")},
+     "thumb": _vt("2177472691-e3faa01ebf8b3a3a19476f0c6ec12128578490ad84f9c3803512824effbd8c3b"),
+     "credits": [{"k": "Production Company", "v": "Myste River"}]},
+    # TODO medium confidence, Bradley to confirm
     {"title": "Georgia", "url": _spot_embed("1208207196", "12106a7061"),
-     "thumb": _vt("2177472685-cb0914cfad3792d6fae5b92b81b535ebfc2fdc1b61cb2c59cc5a971c9efadd5d")},
+     "thumb": _vt("2177472685-cb0914cfad3792d6fae5b92b81b535ebfc2fdc1b61cb2c59cc5a971c9efadd5d"),
+     "credits": [{"k": "Production Company", "v": "Myste River"}]},
+    # TODO medium confidence, Bradley to confirm
     {"title": "Erin", "url": _spot_embed("1208207195", "009cb969ac"),
-     "thumb": _vt("2177472690-924e0a95795731c18897a7976c0249dcbeb680283a3475db3e317a7e959dcb11")},
+     "thumb": _vt("2177472690-924e0a95795731c18897a7976c0249dcbeb680283a3475db3e317a7e959dcb11"),
+     "credits": [{"k": "Production Company", "v": "Myste River"}]},
     {"title": "Pete", "url": _spot_embed("1208207194", "cfb9fd8a03"),
-     "thumb": _vt("2177472659-741a16aab8febd0d6e47480596c154cba516b41a369418dc73287718bd473d89")},
+     "thumb": _vt("2177472659-741a16aab8febd0d6e47480596c154cba516b41a369418dc73287718bd473d89"),
+     "credits": [{"k": "Production Company", "v": "Marea Productions"}]},
     {"title": "Marcel", "url": _spot_embed("1203571970", "17e2d6bb55"),
-     "thumb": _vt("2171646716-f598f30818f61fd98ff0d1853383abfff84ecc69f095510dde121b59a9ddd781")},
+     "thumb": _vt("2171646716-f598f30818f61fd98ff0d1853383abfff84ecc69f095510dde121b59a9ddd781"),
+     "credits": [{"k": "Production Company", "v": "Marea Productions"}]},
 ]
 
 BE_THE_PILOT_SPOTS = [
     {"title": "Goat", "url": _spot_embed("1074781991", "a02a0f176c"),
-     "thumb": _vt("2004208988-7394e5a7b874d2aa715f5cf53a9c581aa195893154ef3f7e889c16f08e0e003c")},
+     "thumb": _vt("2004208988-7394e5a7b874d2aa715f5cf53a9c581aa195893154ef3f7e889c16f08e0e003c"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
     {"title": "Secret Sauce", "url": _spot_embed("1074782217", "15c56656ae"),
-     "thumb": _vt("2004216729-82a6bac0bb7e451e89a31527b9715255c094ed6a62d859161af931d7eaf4825f")},
+     "thumb": _vt("2004216729-82a6bac0bb7e451e89a31527b9715255c094ed6a62d859161af931d7eaf4825f"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
     {"title": "Stage Fright", "url": _spot_embed("1074782058", "a7d81234f8"),
-     "thumb": _vt("2004218099-f5d8ca277b5e8dbc81a2851764110108981ff914a17a4ff321d8a85c0211fff3")},
+     "thumb": _vt("2004218099-f5d8ca277b5e8dbc81a2851764110108981ff914a17a4ff321d8a85c0211fff3"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
     {"title": "Game Show", "url": _spot_embed("1074781905", "3eb84d4de7"),
-     "thumb": _vt("2004218726-049ab7c9d9d4821439894ac2ba5bedfe18a39fa914d4b6e81e20ff69ced7f0a2")},
+     "thumb": _vt("2004218726-049ab7c9d9d4821439894ac2ba5bedfe18a39fa914d4b6e81e20ff69ced7f0a2"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
     {"title": "Confidential", "url": _spot_embed("1074782164", "766b9fc327"),
-     "thumb": _vt("2004217430-4b043becd46e9bf619eb49403a73d086f3700e9df010892846df484df707914f")},
+     "thumb": _vt("2004217430-4b043becd46e9bf619eb49403a73d086f3700e9df010892846df484df707914f"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
     {"title": "Block (cs)", "url": _spot_embed("1074781836", "db29ffd5b6"),
-     "thumb": _vt("2004208797-880276b57181ae8ff889f89935848ff148fa68933d772749c322dc6efe712aae")},
+     "thumb": _vt("2004208797-880276b57181ae8ff889f89935848ff148fa68933d772749c322dc6efe712aae"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
     {"title": "Block (iw)", "url": _spot_embed("1074782117", "565c19ba9b"),
-     "thumb": _vt("2004217744-50f53650a5899cc3c94f55ffae490cbe466ed0ccbf26255516e58a1b71f09699")},
+     "thumb": _vt("2004217744-50f53650a5899cc3c94f55ffae490cbe466ed0ccbf26255516e58a1b71f09699"),
+     "credits": [{"k": "Production Company", "v": "Lemonade Monkey"}]},
 ]
 
 # Page title/slug + spot list per hidden campaign page. render_campaign_page()
