@@ -20,3 +20,16 @@
   for = "/assets/js/*"
   [headers.values]
     Cache-Control = "public, max-age=0, must-revalidate"
+
+# Re:Purpose - Afro Beat and Re:Purpose - Farriers were merged into one
+# series page (films/re-purpose.html) — keep the old URLs resolving
+# instead of 404ing for anyone with them bookmarked/linked.
+[[redirects]]
+  from = "/films/re-purpose-afro-beat.html"
+  to = "/films/re-purpose.html"
+  status = 301
+
+[[redirects]]
+  from = "/films/re-purpose-farriers.html"
+  to = "/films/re-purpose.html"
+  status = 301

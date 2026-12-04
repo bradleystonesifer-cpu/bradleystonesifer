@@ -12,7 +12,7 @@ import re
 import shutil
 import urllib.parse
 
-from data import CATS, OVERRIDES, POSTERS, COLLAGE_SPEC, CATEGORY_ORDER, VIDEOS
+from data import CATS, OVERRIDES, POSTERS, COLLAGE_SPEC, CATEGORY_ORDER, VIDEOS, CAMPAIGN_CREDITS, CAMPAIGN_PAGES
 
 SITE_DIR = os.path.dirname(os.path.abspath(__file__))
 FESTIVAL_DOMAINS = {
@@ -37,6 +37,26 @@ VIDEO_ONLY_SLUGS = {'t-mobile-iphone-14', 't-mobile-audition', 'google-the-big-p
 # new engine always keep 4 columns regardless of row evenness, per Bradley.
 GALLERY_BOTTOM_COLS = {
     'almost-kings': 3,  # 21 images: 7 rows of 3
+}
+# 1-based galleryImages position a page's bottom-grid/mobile-grid cells
+# switch from object-fit: cover to contain, so wide-format images that
+# don't match the gallery's shared --ar (set from image 1 — see
+# detail_data()) show in full instead of being cropped to fit a box
+# shaped for the rest of the gallery. Kiss the Future's images 40-45 are
+# 4-camera 2x2 composites (~16:9) among otherwise ~2:1 interview stills.
+GALLERY_CONTAIN_FROM = {
+    'kiss-the-future': 40,
+}
+# Per-slug (width, height) emitted as explicit <img width height> attributes
+# on gallery cells, for projects whose stills are all one known uniform
+# size — lets the browser reserve the right box before the image loads
+# (avoiding layout shift) instead of relying only on the CSS aspect-ratio
+# box. Opt-in: most projects' galleryImages aren't uniformly sized, so
+# this isn't applied unless a project is listed here.
+GALLERY_IMG_DIMS = {
+    'fire-on-the-hill': (1280, 532),
+    'the-youth-governor': (1280, 720),
+    'microsoft-philanthropies-mary-mwende': (1280, 532),
 }
 
 # ---------------------------------------------------------------- helpers --
@@ -236,7 +256,7 @@ def next_project_map(all_projects, groups):
     return next_map
 
 
-def poster_tile_data(p):
+def poster_tile_data(p, large_thumb=False):
     cs = bool(p.get('comingSoon'))
     # "poster" is the same kind of real-poster-file field as "posterImage"
     # (which comes from the POSTERS/OVERRIDES map) — just settable directly
@@ -245,7 +265,12 @@ def poster_tile_data(p):
     poster_file = p.get('poster') or p.get('posterImage') or ''
     # posterThumb (optional) swaps in a smaller file for this grid tile only
     # — the detail page's own poster column keeps the full-res posterImage.
-    tile_image = '' if cs else (p.get('posterThumb') or poster_file or p.get('image') or '')
+    # large_thumb (Scripted/Documentary grids only, now 3 tiles wide instead
+    # of 4 — see render_category_page()) prefers the full-res posterImage
+    # over the ~300px posterThumb, since a ~400px+ display width upscales a
+    # 300px source enough to look soft, especially at 2x/retina density.
+    thumb = (poster_file or p.get('posterThumb')) if large_thumb else (p.get('posterThumb') or poster_file)
+    tile_image = '' if cs else (thumb or p.get('image') or '')
     return {
         'comingSoon': cs,
         'hasTileImage': not cs and bool(tile_image),
@@ -460,23 +485,23 @@ def build_collage_pools(all_projects):
         episodes_by_n = {e['n']: e['title'] for e in (p.get('episodes') or [])}
         for eg in (p.get('episodeGalleries') or []):
             folder = eg.get('folder')
-            files = load_misfits_manifest().get(folder) or []
+            files = load_episode_manifest(p['slug']).get(folder) or []
             if not files:
                 continue
             wide = [f for f in files if (f['w'] / f['h']) > 1.5]
             narrow = [f for f in files if (f['w'] / f['h']) <= 1.5]
             if folder in EPISODE_VISUAL_GROUP:
                 if wide:
-                    wide = order_by_similar_look(folder, wide)
+                    wide = order_by_similar_look(p['slug'], folder, wide)
                 if narrow:
-                    narrow = order_by_similar_look(folder, narrow)
+                    narrow = order_by_similar_look(p['slug'], folder, narrow)
             # No SCRIPTED_POOL_MIN_WIDTH filter here (unlike narrative
             # galleryImages below) — most episodes' processed stills run
             # under that 1500px bar, which cut the collage's pool of
             # distinct Misfits episodes down to 4 of 8 for no quality
             # reason specific to this use (they're full-size everywhere
             # else on the episode's own gallery page).
-            images = ['assets/images/misfits-and-monsters/' + folder + '/' + f['file']
+            images = ['assets/images/' + p['slug'] + '/' + folder + '/' + f['file']
                       for f in (wide + narrow)]
             if images:
                 ep_title = p['title'] + ' — ' + episodes_by_n.get(eg.get('n'), folder)
@@ -587,11 +612,28 @@ def page(root, title, description, header_html, body_html, extra_head=''):
     )
 
 
+# Cache-busting query string for a local asset path whose CONTENT changed
+# at the same filename (not a rename, e.g. "the poster got re-exported").
+# /assets/images/* is served with a one-year immutable Cache-Control
+# (netlify.toml), so without this, anyone who already loaded that exact
+# URL keeps seeing the old bytes indefinitely. Keyed by the project-
+# relative path exactly as it appears in OVERRIDES/POSTERS (same string
+# passed into asset() below); bump the integer again if that same file
+# ever needs to change in place a second time.
+ASSET_CACHE_BUST = {
+    'assets/images/poster-microsoft-philanthropies-mary-mwende.jpg': 2,
+    'assets/images/poster-microsoft-philanthropies-mary-mwende-thumb.jpg': 2,
+    'assets/images/poster-re-purpose.jpg': 3,
+    'assets/images/poster-re-purpose-thumb.jpg': 3,
+}
+
+
 def asset(root, path):
     """Root-prefix a local asset path; leave absolute URLs untouched."""
     if not path or path.startswith('http://') or path.startswith('https://'):
         return path
-    return root + path
+    v = ASSET_CACHE_BUST.get(path)
+    return root + path + ('?v=%d' % v if v else '')
 
 
 def img(src, alt, cls='', extra='', lazy=True):
@@ -701,13 +743,16 @@ def vimeo_dnt_url(url):
 
 
 def render_video_player(p, aspect='16/9', root=''):
-    """Vimeo facade player for every detail page except the five that
+    """Vimeo facade player for every detail page except the three that
     already have one via the older videoEmbed/secondVideoEmbed mechanism
-    (the-vicious-kind, hit-and-run, spork, both Re:Purpose titles) — those
-    are left completely alone by checking for videoEmbed first.
+    (the-vicious-kind, hit-and-run, spork) — those are left completely
+    alone by checking for videoEmbed first. (Re:Purpose also has a
+    videoEmbed-shaped per-episode setup, but it's an episodic series page
+    rendered by render_detail_page()'s own episode-video branch — this
+    function is never even called for it.)
 
     Separate markup/data-attributes/JS from render_video_block() above on
-    purpose, so this never touches those five pages' elements or behavior.
+    purpose, so this never touches those three pages' elements or behavior.
     Reuses the same .video-wrap / .video-thumb-overlay / .play-btn /
     .play-btn-tri CSS classes for visual consistency.
     """
@@ -784,7 +829,7 @@ def _gallery_item(item, title):
     return item if isinstance(item, tuple) else (item, title)
 
 
-def render_gallery(root, dd, title):
+def render_gallery(root, dd, title, slug=None):
     # asset(root, url) root-prefixes a local path (no-op for absolute
     # http(s) URLs, e.g. the legacy Squarespace-hosted galleries) — same
     # treatment the poster image already gets, so galleryImages can store
@@ -798,10 +843,12 @@ def render_gallery(root, dd, title):
     # desktop click-to-enlarge wiring in main.js can reuse that one dataset
     # instead of embedding a second copy.
     lb_attrs = (lambda idx: ' data-gm-index="' + str(idx) + '" tabindex="0" role="button"') if desktop_lb else (lambda idx: '')
+    dims = GALLERY_IMG_DIMS.get(slug)
+    dims_attr = ' width="%d" height="%d"' % dims if dims else ''
 
     def cell(item, idx, cls):
         url, alt = _gallery_item(item, title)
-        return '<div class="' + cls + '"' + lb_attrs(idx) + '>' + img(asset(root, url), alt) + '</div>'
+        return '<div class="' + cls + '"' + lb_attrs(idx) + '>' + img(asset(root, url), alt, extra=dims_attr) + '</div>'
     left = ''.join(cell(u, i, 'gallery-cell') for u, i in zip(dd['galleryLeft'], dd['galleryLeftIdx']) if _gallery_item(u, title)[0])
     right = ''.join(cell(u, i, 'gallery-cell') for u, i in zip(dd['galleryRight'], dd['galleryRightIdx']) if _gallery_item(u, title)[0])
     poster = asset(root, dd['posterImage'])
@@ -828,12 +875,27 @@ def render_gallery(root, dd, title):
     out.append('<div class="gallery-side"><div class="gallery-side-grid">' + right + '</div></div>')
     out.append('</div>')
     bottom = dd['galleryBottom']
+    contain_from = GALLERY_CONTAIN_FROM.get(slug)
     if bottom:
+        bottom_cells = [(url, alt, idx) for item, idx in zip(bottom, dd['galleryBottomIdx'])
+                         for url, alt in [_gallery_item(item, title)] if url]
+        # "Only the final image stretches" rule (see .gallery-bottom-cell
+        # in style.css): when this page's bottom-grid count doesn't divide
+        # evenly by its column count (4, or this slug's GALLERY_BOTTOM_COLS
+        # override), the last cell gets a --bg-span custom property wide
+        # enough to fill out its otherwise-short row; every other cell is
+        # untouched. --bg-span only takes visual effect >900px (where this
+        # grid actually runs multiple columns), so it's inert everywhere
+        # this page's bottom grid itself isn't shown.
+        n_bottom = len(bottom_cells)
+        bottom_cols = GALLERY_BOTTOM_COLS.get(slug, 4)
         out.append('<div class="gallery-bottom"' + bottom_style + '>')
-        for item, idx in zip(bottom, dd['galleryBottomIdx']):
-            url, alt = _gallery_item(item, title)
-            if url:
-                out.append('<div class="gallery-bottom-cell"' + lb_attrs(idx) + '>' + img(asset(root, url), alt) + '</div>')
+        for pos, (url, alt, idx) in enumerate(bottom_cells):
+            cell_cls = 'gallery-bottom-cell' + (' gallery-bottom-cell--contain' if contain_from and (idx + 1) >= contain_from else '')
+            span_style = ''
+            if pos == n_bottom - 1 and n_bottom % bottom_cols != 0:
+                span_style = ' style="--bg-span: %d;"' % (bottom_cols - (n_bottom % bottom_cols) + 1)
+            out.append('<div class="' + cell_cls + '"' + lb_attrs(idx) + span_style + '>' + img(asset(root, url), alt, extra=dims_attr) + '</div>')
         out.append('</div>')
     return ''.join(out)
 
@@ -842,7 +904,7 @@ GALLERY_MOBILE_INITIAL = 16
 GALLERY_MOBILE_BATCH = 16
 
 
-def render_gallery_mobile(root, dd, title):
+def render_gallery_mobile(root, dd, title, slug=None):
     """Phone-width (<=600px) gallery: poster full-width first, then every
     still in the same order used elsewhere (the 8 featured/interleaved
     stills, then the rest) in a 2-column grid. Only the first 16 cells get
@@ -857,16 +919,20 @@ def render_gallery_mobile(root, dd, title):
         return ''
     ar = dd.get('galleryAr') or 2.35
     cell_style = ' style="aspect-ratio: %.4f;"' % ar
+    contain_from = GALLERY_CONTAIN_FROM.get(slug)
+    dims = GALLERY_IMG_DIMS.get(slug)
+    dims_attr = ' width="%d" height="%d"' % dims if dims else ''
     cells = []
     for i, (url, alt) in enumerate(items):
         full_url = asset(root, url)
         if i < GALLERY_MOBILE_INITIAL:
-            inner = img(full_url, alt, lazy=(i > 1))
+            inner = img(full_url, alt, lazy=(i > 1), extra=dims_attr)
         else:
-            inner = ('<img alt="' + esc(alt) + '" decoding="async" draggable="false" data-gm-src="'
+            inner = ('<img alt="' + esc(alt) + '" decoding="async" draggable="false"' + dims_attr + ' data-gm-src="'
                       + esc(full_url) + '">')
         hidden = ' gm-hidden' if i >= GALLERY_MOBILE_INITIAL else ''
-        cells.append('<button type="button" class="gm-cell' + hidden + '" data-gm-index="' + str(i)
+        contain = ' gm-cell--contain' if contain_from and (i + 1) >= contain_from else ''
+        cells.append('<button type="button" class="gm-cell' + hidden + contain + '" data-gm-index="' + str(i)
                       + '"' + cell_style + '>' + inner + '</button>')
     more_btn = '<button type="button" class="gm-more" data-gm-more>Show more</button>' if len(items) > GALLERY_MOBILE_INITIAL else ''
     poster = asset(root, dd['posterImage'])
@@ -880,25 +946,45 @@ def render_gallery_mobile(root, dd, title):
     )
 
 
-EPISODE_FEATURED_COUNT = 8
-_MISFITS_MANIFEST = None
+# The featured/collapsed count for every episode gallery (Misfits &
+# Monsters, Re:Purpose, and any future episodic project) — 9 divides
+# evenly into 3 full rows at the desktop 3-column width; at the 2-column
+# mobile width the resulting 9th/lone tile is hidden until "Show more" is
+# clicked (see the gm-cell--extra-featured handling below and the matching
+# CSS in .ep-grid), since 9 doesn't divide evenly by 2. Together with the
+# "last tile stretches to fill its row" CSS rules on .ep-grid, this means
+# no episode gallery ever shows an empty/ragged row, collapsed or
+# expanded, at either breakpoint — regardless of how many stills a given
+# episode actually has.
+EPISODE_FEATURED_COUNT = 9
+_EPISODE_MANIFESTS = {}
+
+# Per-slug override for an episode gallery's shared tile aspect ratio —
+# every tile uses the same rounded value so switching episodes doesn't
+# reflow row heights. Falls back to the default 16:9 cover-crop box (see
+# .ep-grid in style.css) when a slug isn't listed here, which crops
+# Misfits episode 2's 4:3 news-broadcast frames to fit. Re:Purpose's 16
+# stills (1280x535 / 1280x544, ~2.39:1 and ~2.35:1) round to 2.4:1
+# uniformly across both episodes.
+EPISODE_GALLERY_AR = {'re-purpose': 2.4}
 
 
-def load_misfits_manifest():
-    """site/assets/images/misfits-and-monsters/manifest.json: {folder:
-    [{file, w, h}, ...]} — real dimensions for the per-episode gallery
-    selector's justified-row (desktop) / 2-col (mobile) layouts. Cached
-    after the first successful read; returns {} if the branch's images
-    haven't been checked out (so a build never hard-fails over it)."""
-    global _MISFITS_MANIFEST
-    if _MISFITS_MANIFEST is None:
-        path = os.path.join(SITE_DIR, 'assets/images/misfits-and-monsters/manifest.json')
+def load_episode_manifest(slug):
+    """site/assets/images/<slug>/manifest.json: {folder: [{file, w, h}, ...]}
+    — real dimensions for a project's per-episode gallery selector's
+    justified-row (desktop) / 2-col (mobile) layouts. Originally Misfits &
+    Monsters-only (hence the shape); now shared by any episodic project
+    (e.g. Re:Purpose), keyed by slug. Cached per slug after the first
+    successful read; returns {} if that project's images branch hasn't
+    been checked out (so a build never hard-fails over it)."""
+    if slug not in _EPISODE_MANIFESTS:
+        path = os.path.join(SITE_DIR, 'assets/images', slug, 'manifest.json')
         try:
             with open(path) as f:
-                _MISFITS_MANIFEST = json.load(f)
+                _EPISODE_MANIFESTS[slug] = json.load(f)
         except Exception:
-            _MISFITS_MANIFEST = {}
-    return _MISFITS_MANIFEST
+            _EPISODE_MANIFESTS[slug] = {}
+    return _EPISODE_MANIFESTS[slug]
 
 
 # Folders whose stills get reordered by visual similarity (see
@@ -919,7 +1005,7 @@ def _color_signature(path, size=(12, 7)):
         return None
 
 
-def order_by_similar_look(folder, files):
+def order_by_similar_look(slug, folder, files):
     """Greedy nearest-neighbor chain over a small per-image color/
     composition signature (a resized-down RGB pixel grid) — groups
     visually similar stills together (bright outdoor shots, dark
@@ -928,7 +1014,7 @@ def order_by_similar_look(folder, files):
     can't be read (e.g. the branch's images aren't checked out)."""
     sigs = {}
     for f in files:
-        path = os.path.join(SITE_DIR, 'assets/images/misfits-and-monsters', folder, f['file'])
+        path = os.path.join(SITE_DIR, 'assets/images', slug, folder, f['file'])
         sig = _color_signature(path)
         if sig is None:
             return files
@@ -947,85 +1033,141 @@ def order_by_similar_look(folder, files):
     return ordered
 
 
-EPISODE_GALLERY_PREFERRED_DEFAULT = '02'  # "02" was the first episode with stills; kept as the default even after episode 1 got its own gallery, so the page doesn't silently change which one opens
-
-
 def _episode_gallery_default(p):
     """The preferred default episode if it has a stills folder, else the
     first episode that does (or just the first entry if somehow none
     do) — shared between render_episode_selector and
-    render_episode_panels so both agree on which one starts active."""
+    render_episode_panels so both agree on which one starts active.
+    Per-project override via p['episodeDefault'] (e.g. Misfits & Monsters
+    sets "02" to keep its existing default even though episode 1 now also
+    has a gallery; Re:Purpose sets "01" for Afrobeat)."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return None
     by_n = {g['n']: g for g in galleries}
-    preferred = by_n.get(EPISODE_GALLERY_PREFERRED_DEFAULT)
+    preferred = by_n.get(p.get('episodeDefault'))
     if preferred and preferred.get('folder'):
-        return EPISODE_GALLERY_PREFERRED_DEFAULT
+        return p['episodeDefault']
     return next((g['n'] for g in galleries if g.get('folder')), None) or galleries[0]['n']
 
 
-def render_episode_selector(p):
-    """Episode selector buttons for Misfits & Monsters — its own
-    full-width row directly below the detail-grid (credits | key art |
-    logline+press), above the episode panels it controls. Styled like
-    the commercial pages' multi-video selector. The panels (title,
-    synopsis, gallery) render separately via render_episode_panels(),
-    wired together in main.js by their own top-level selectors
-    (data-episode-select-row / data-episode-panels), not by DOM nesting,
-    since they're not DOM siblings."""
+def render_episode_selector(p, root=''):
+    """Episode selector buttons — originally Misfits & Monsters-only, now
+    shared by any episodic project (e.g. Re:Purpose). Its own full-width
+    row directly below the detail-grid (credits | key art | logline+press),
+    above the episode panels it controls. Styled like the commercial
+    pages' multi-video selector. The panels (title, synopsis, gallery)
+    render separately via render_episode_panels(), wired together in
+    main.js by their own top-level selectors (data-episode-select-row /
+    data-episode-panels), not by DOM nesting, since they're not DOM
+    siblings.
+
+    When an episode carries its own videoEmbed (Re:Purpose; Misfits'
+    episodes don't), its button also carries data-ep-video-src/-thumb/
+    -title so main.js can swap the single top video-wrap's facade without
+    a reload — see the per-episode video branch in render_detail_page()
+    and the matching JS in the episode-select block of main.js.
+
+    episodeSelectorThumbs (opt-in, e.g. the hidden Microsoft 365/Be The
+    Pilot campaign pages — see render_campaign_page()) swaps the plain
+    text-pill label for a small 16:9 thumbnail (the same image already
+    being used as data-ep-video-thumb) with the name underneath, still in
+    the same quiet flex-wrap row as the text pills — not set by Misfits or
+    Re:Purpose, so their output is completely unaffected."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return ''
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
     default_n = _episode_gallery_default(p)
+    hide_number = p.get('episodeSelectorHideNumber')
+    show_thumbs = p.get('episodeSelectorThumbs')
 
     buttons = []
     for g in galleries:
         n = g['n']
-        title = episodes_by_n.get(n, {}).get('title', '')
+        info = episodes_by_n.get(n, {})
+        title = info.get('title', '')
         is_default = n == default_n
-        btn_cls = 'video-select-btn ep-select-btn' + (' active' if is_default else '')
+        btn_cls = ('video-select-btn ep-select-btn' + (' ep-select-btn--thumb' if show_thumbs else '')
+                   + (' active' if is_default else ''))
+        video_attrs = ''
+        thumb_html = ''
+        if info.get('videoEmbed'):
+            thumb = asset(root, info.get('videoThumb') or p.get('image') or '')
+            vtitle = (p['title'] + ' — ' + title) if title else p['title']
+            video_attrs = (' data-ep-video-src="' + esc(info['videoEmbed']) + '"'
+                            + ' data-ep-video-thumb="' + esc(thumb) + '"'
+                            + ' data-ep-video-title="' + esc(vtitle) + '"')
+            if show_thumbs:
+                thumb_html = '<span class="ep-select-thumb">' + img(thumb, vtitle) + '</span>'
+        label = esc(title) if hide_number else (esc(n) + ' ' + esc(title))
+        label_html = ('<span class="ep-select-label">' + label + '</span>') if show_thumbs else label
         buttons.append(
-            '<button type="button" class="' + btn_cls + '" data-ep-select="' + esc(n)
-            + '" aria-pressed="' + ('true' if is_default else 'false') + '">'
-            + esc(n) + ' ' + esc(title) + '</button>'
+            '<button type="button" class="' + btn_cls + '" data-ep-select="' + esc(n) + '"'
+            + video_attrs + ' aria-pressed="' + ('true' if is_default else 'false') + '">'
+            + thumb_html + label_html + '</button>'
         )
 
-    return '<div class="episode-select-row" data-episode-select-row>' + ''.join(buttons) + '</div>'
+    row_cls = 'episode-select-row' + (' episode-select-row--thumbs' if show_thumbs else '')
+    return '<div class="' + row_cls + '" data-episode-select-row>' + ''.join(buttons) + '</div>'
 
 
 def render_episode_panels(root, p):
-    """Full-width episode panels for Misfits & Monsters — one per
-    episode, swapped by the selector buttons above (JS, no reload). Each
-    panel's stills are grouped into up to two justified-row flex groups
-    (desktop) — all 16:9 first, then the 4:3 ones (episode 2's news-
-    broadcast frames) in their own row group, capped by JS to the 16:9
-    rows' own width so they wrap sooner rather than running wider — or a
-    2-column grid (mobile), reusing the same .gm-cell/.gm-more/.gm-data
-    wiring and shared lightbox as every other gallery page, just with
-    its own collapse-on-episode-switch behavior layered on in main.js.
+    """Full-width episode panels — originally Misfits & Monsters-only, now
+    shared by any episodic project (e.g. Re:Purpose), keyed off p['slug']
+    for its manifest/image paths. One panel per episode, swapped by the
+    selector buttons above (JS, no reload). Each panel's stills render as
+    a single uniform CSS grid (3 columns desktop, 2 at 900px and below —
+    see .ep-grid in style.css): every tile shares one aspect ratio, either
+    the default 16:9 cover-crop box (so a 4:3 still like Misfits episode
+    2's news-broadcast frames crops to fit rather than letterboxing) or a
+    per-slug override (EPISODE_GALLERY_AR, e.g. Re:Purpose's 2.4:1). The
+    featured/collapsed count (EPISODE_FEATURED_COUNT) and .ep-grid's CSS
+    together mean no row — collapsed or expanded, at either breakpoint —
+    is ever left ragged or short a tile; see those two for how. Reuses
+    the same .gm-cell/.gm-more/.gm-data wiring and shared lightbox as
+    every other gallery page, just with its own collapse-on-episode-switch
+    behavior layered on in main.js.
     Episode titles/synopses are reused from the existing "episodes" list
-    by matching "n" — never duplicated here. Episodes with no folder yet
-    (1 and 8) still get a real, clickable panel — title, synopsis, and a
-    "Stills coming soon" note — rather than being disabled or hidden, so
-    the full 8-episode structure and every #ep-NN hash link works."""
+    by matching "n" — never duplicated here. A Misfits episode with no
+    folder yet still gets a real, clickable panel — title, synopsis, and
+    a "Stills coming soon" note — rather than being disabled or hidden,
+    so the full episode structure and every #ep-NN hash link works.
+
+    noEpisodeGallery (opt-in, e.g. the hidden Microsoft 365/Be The Pilot
+    campaign pages — see render_campaign_page()) skips all of the above
+    for a project with no stills gallery at all: each panel renders
+    completely empty (not even the "Stills coming soon" note, since
+    there's no gallery to come soon) — it exists purely as an inert
+    #ep-NN hash-routing/show-hide anchor for main.js's existing
+    activate(). Not set by Misfits or Re:Purpose, so their output is
+    completely unaffected."""
     galleries = p.get('episodeGalleries') or []
     if not galleries:
         return ''
+    no_gallery = p.get('noEpisodeGallery')
     episodes_by_n = {e['n']: e for e in (p.get('episodes') or [])}
-    manifest = load_misfits_manifest()
+    manifest = load_episode_manifest(p['slug'])
     default_n = _episode_gallery_default(p)
+    ar_override = EPISODE_GALLERY_AR.get(p['slug'])
+    featured_count = EPISODE_FEATURED_COUNT
+    grid_style = (' style="--ep-ar: %g;"' % ar_override) if ar_override else ''
 
     panels = []
     for g in galleries:
         n = g['n']
+        is_default = n == default_n
+
+        if no_gallery:
+            panels.append('<div class="episode-panel" data-episode-panel="' + esc(n) + '"'
+                           + ('' if is_default else ' hidden') + '></div>')
+            continue
+
         folder = g.get('folder')
         info = episodes_by_n.get(n, {})
         title = info.get('title', '')
         synopsis = info.get('synopsis', '')
         has_images = bool(folder) and manifest.get(folder)
-        is_default = n == default_n
 
         info_html = ('<div class="episode-info"><div class="ep-active-title">' + esc(n) + ' · ' + esc(title) + '</div>'
                       + ('<p class="logline-text">' + esc(synopsis) + '</p>' if synopsis else '') + '</div>')
@@ -1044,18 +1186,16 @@ def render_episode_panels(root, p):
             raw_narrow = [f for f in manifest.get(folder, []) if (f['w'] / f['h']) <= 1.5]
             if folder in EPISODE_VISUAL_GROUP:
                 if raw_wide:
-                    raw_wide = order_by_similar_look(folder, raw_wide)
+                    raw_wide = order_by_similar_look(p['slug'], folder, raw_wide)
                 if raw_narrow:
-                    raw_narrow = order_by_similar_look(folder, raw_narrow)
+                    raw_narrow = order_by_similar_look(p['slug'], folder, raw_narrow)
             files = raw_wide + raw_narrow
-            items, wide_cells, narrow_cells = [], [], []
+            items, cells = [], []
             for i, f in enumerate(files):
-                url = asset(root, 'assets/images/misfits-and-monsters/' + folder + '/' + f['file'])
+                url = asset(root, 'assets/images/' + p['slug'] + '/' + folder + '/' + f['file'])
                 alt = (title or ('Episode ' + n)) + ' — still ' + str(i + 1)
-                ar = (f['w'] / f['h']) if f.get('h') else 16 / 9
                 items.append({'url': url, 'alt': alt})
-                style = ' style="--ar: %.4f"' % ar
-                if i < EPISODE_FEATURED_COUNT:
+                if i < featured_count:
                     # Only the default/visible-on-load episode gets its
                     # first couple of images eager — every other panel
                     # (hidden until its selector button is clicked) stays
@@ -1064,29 +1204,31 @@ def render_episode_panels(root, p):
                     inner = img(url, alt, lazy=(not is_default) or i > 1)
                 else:
                     inner = ('<img alt="' + esc(alt) + '" decoding="async" draggable="false" data-gm-src="' + esc(url) + '">')
-                hidden = ' gm-hidden' if i >= EPISODE_FEATURED_COUNT else ''
-                cell = ('<button type="button" class="gm-cell' + hidden + '" data-gm-index="' + str(i) + '"' + style + '>' + inner + '</button>')
-                (wide_cells if ar > 1.5 else narrow_cells).append(cell)
+                hidden = ' gm-hidden' if i >= featured_count else ''
+                # The featured count (9) is a multiple of 3 (the desktop
+                # column count) but not of 2 (mobile) — fills three full
+                # desktop rows but leaves a lone 9th tile on a mobile
+                # 2-column row. Marked so CSS can hide just that one tile
+                # at <=900px until the gallery is expanded, instead of a
+                # half-empty last row — but only when there's actually a
+                # "Show more" to expand into (len(files) > featured_count);
+                # an episode with exactly 9 stills and nothing further
+                # would otherwise hide its 9th tile on mobile forever,
+                # since nothing would ever add the ep-grid--expanded class
+                # that reveals it again.
+                extra = (' gm-cell--extra-featured' if i == featured_count - 1 and len(files) > featured_count else '')
+                cells.append('<button type="button" class="gm-cell' + hidden + extra + '" data-gm-index="' + str(i) + '">' + inner + '</button>')
 
             more_btn = ''
-            rest = len(files) - EPISODE_FEATURED_COUNT
+            rest = len(files) - featured_count
             if rest > 0:
                 more_label = 'Show more (' + str(rest) + ')'
                 more_btn = ('<button type="button" class="gm-more" data-gm-more aria-expanded="false" '
                              'data-show-more-label="' + esc(more_label) + '" data-show-less-label="Show less">'
                              + esc(more_label) + '</button>')
 
-            # Two separate flex-wrap rows, not one, so JS can cap the 4:3
-            # row's width to whatever the 16:9 row actually achieves —
-            # otherwise narrower 4:3 cells pack one extra per row and the
-            # row runs wider than the 16:9 rows above it (see main.js
-            # syncNarrowRowWidth). Only emitted if this episode actually
-            # has any of that shape.
-            rows_html = '<div class="ep-grid-row" data-ep-row-wide>' + ''.join(wide_cells) + '</div>'
-            if narrow_cells:
-                rows_html += '<div class="ep-grid-row" data-ep-row-narrow>' + ''.join(narrow_cells) + '</div>'
             data_json = json.dumps(items, separators=(',', ':')).replace('</', '<\\/')
-            gallery_html = ('<div class="ep-grid">' + rows_html + '</div>' + more_btn
+            gallery_html = ('<div class="ep-grid"' + grid_style + '>' + ''.join(cells) + '</div>' + more_btn
                              + '<script type="application/json" class="gm-data">' + data_json + '</script>')
         else:
             gallery_html = '<p class="ep-coming-soon">Stills coming soon.</p>'
@@ -1096,8 +1238,12 @@ def render_episode_panels(root, p):
             + info_html + gallery_html + '</div>'
         )
 
-    return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '">'
-            + ''.join(panels) + '</div>')
+    featured_attr = '' if no_gallery else (' data-ep-featured="%d"' % featured_count)
+    # autoplayNext (opt-in, hidden campaign pages): main.js plays through
+    # the spots via the Vimeo Player API once the visitor has pressed play.
+    autoplay_attr = ' data-autoplay-next' if p.get('autoplayNext') else ''
+    return ('<div class="episode-panels" data-episode-panels data-default-episode="' + esc(default_n or '') + '"'
+            + featured_attr + autoplay_attr + '>' + ''.join(panels) + '</div>')
 
 
 def page_rel(current_folder, target_href):
@@ -1274,10 +1420,10 @@ def render_home(all_projects):
                  home_header(''), body)
 
 
-def render_poster_tile(current_folder, p):
+def render_poster_tile(current_folder, p, large_thumb=False):
     root = '' if current_folder == '' else '../'
     href = page_rel(current_folder, p['href'])
-    d = poster_tile_data(p)
+    d = poster_tile_data(p, large_thumb)
     out = ['<a class="poster-tile" href="' + href + '" draggable="false">']
     if d['hasTileImage']:
         out.append(img(asset(root, d['tileImage']), p['title']))
@@ -1329,9 +1475,21 @@ def render_category_page(cat_key, groups):
             '<h1 class="cat-title">' + esc(group['label']) + '</h1>',
             '<div class="cat-subnav">' + ''.join(subnav) + '</div></div>']
     if group['isGrid']:
-        body.append('<div class="poster-grid">')
+        # Scripted and Documentary are the only two isGrid categories (Music
+        # Video is the triptych branch below; Commercial has its own
+        # render_commercial_page(), never reaching this function at all) —
+        # 3 columns instead of the default 4 above the existing 1200px
+        # breakpoint, via a modifier class so nothing else that might ever
+        # reuse .poster-grid is affected. large_thumb=True for the same
+        # reason: at 3 across a tile is wide enough that the ~300px
+        # posterThumb looks soft, so these two pages' tiles use the full-res
+        # posterImage instead — the detail pages' own poster columns are
+        # untouched either way.
+        wide = cat_key in ('narrative', 'documentary')
+        grid_cls = 'poster-grid poster-grid--3' if wide else 'poster-grid'
+        body.append('<div class="' + grid_cls + '">')
         for p in group['projects']:
-            body.append(render_poster_tile('films', p))
+            body.append(render_poster_tile('films', p, large_thumb=wide))
         body.append('</div>')
     else:
         for p in group['projects']:
@@ -1359,24 +1517,77 @@ def render_detail_page(p, current_folder, next_map):
     dd = detail_data(p)
     aspect = p.get('videoAspect', '16/9')
 
-    left_html = render_credit_groups(dd['creditGroups']) if dd['creditGroups'] else ''
-    center_html = (render_video_player(p, aspect, root)
-                   or render_static_video_thumb(p, aspect, root)
-                   or render_key_art(p, root, aspect))
+    # Per-episode video + credits (Re:Purpose): when any episode in
+    # "episodes" carries its own videoEmbed, the top-of-page video and
+    # credits come from the episodes instead of project-level fields —
+    # Misfits & Monsters has episodeGalleries too but its episodes have no
+    # videoEmbed, so it's completely unaffected and renders exactly as
+    # before via the normal branch below. The video renders just once (the
+    # default episode's — main.js swaps its facade in place using the
+    # data-ep-video-* attributes render_episode_selector() put on each
+    # button, so there's never more than one live/loadable player on the
+    # page); credits render once per episode, toggled by [hidden] the same
+    # way the gallery panels already are.
+    episodes_list = p.get('episodes') or []
+    has_episode_video = any(e.get('videoEmbed') for e in episodes_list)
+    if has_episode_video:
+        default_n = _episode_gallery_default(p)
+        left_blocks = []
+        center_html = ''
+        for e in episodes_list:
+            n = e.get('n')
+            is_default = n == default_n
+            ep_credits = e.get('credits') or []
+            if ep_credits:
+                linked = with_links(ep_credits, p['title'])
+                # creditsFlatOrder (opt-in, e.g. the hidden Microsoft 365/
+                # Be The Pilot campaign pages): render exactly in the given
+                # order (Client, Director, Agency) instead of
+                # group_credits()'s own Director/Production-Company-first
+                # grouping, which doesn't match when there's no Production
+                # Company row to pair Director with. Re:Purpose doesn't set
+                # this, so its Director+Production-Company pairing is
+                # unaffected.
+                groups = [[c] for c in linked] if p.get('creditsFlatOrder') else group_credits(linked)
+                cred_html = render_credit_groups(groups)
+                left_blocks.append('<div data-episode-credits="' + esc(n) + '"'
+                                    + ('' if is_default else ' hidden') + '>' + cred_html + '</div>')
+            if is_default and e.get('videoEmbed'):
+                synthetic = {'videoEmbed': e['videoEmbed'], 'videoThumb': e.get('videoThumb'),
+                             'image': p.get('image'), 'title': p['title']}
+                center_html = render_video_block(synthetic, 'first', aspect, root)
+        left_html = ''.join(left_blocks)
+    else:
+        left_html = render_credit_groups(dd['creditGroups']) if dd['creditGroups'] else ''
+        center_html = (render_video_player(p, aspect, root)
+                       or render_static_video_thumb(p, aspect, root)
+                       or render_key_art(p, root, aspect))
+    # heroDuo (opt-in, e.g. the hidden Microsoft 365/Be The Pilot campaign
+    # pages): a 2-column hero (credits | video only, no 3rd column) — the
+    # logline renders as a full-width strip below the hero instead (same
+    # markup/CSS, just repositioned — see the heroDuo branch further
+    # down). Not set by any existing project, so this is a no-op for them.
+    hero_duo = p.get('heroDuo')
     right_parts = []
-    if dd['logline']:
-        right_parts.append('<div class="field-label">Logline</div><p class="logline-text">' + esc(dd['logline']) + '</p>')
-    right_parts.append(render_press_quotes(dd['pressQuotes']))
-    if p.get('watchUrl'):
-        right_parts.append('<a class="watch-btn" href="' + esc(p['watchUrl']) + '" target="_blank" rel="noopener">' + esc(p.get('watchLabel', 'Watch')) + '</a>')
+    if not hero_duo:
+        if dd['logline']:
+            right_parts.append('<div class="field-label">Logline</div><p class="logline-text">' + esc(dd['logline']) + '</p>')
+        right_parts.append(render_press_quotes(dd['pressQuotes']))
+        if p.get('watchUrl'):
+            right_parts.append('<a class="watch-btn" href="' + esc(p['watchUrl']) + '" target="_blank" rel="noopener">' + esc(p.get('watchLabel', 'Watch')) + '</a>')
     right_html = ''.join(right_parts)
 
     nav_html = ('<a class="back-link" href="' + dd['backHref'] + '">' + esc(dd['backLabel']) + '</a>'
                 + render_next_link(current_folder, next_map.get(p['slug'])))
-    body = ['<div class="detail-wrap">',
+    wrap_cls = 'detail-wrap' + (' detail-wrap--campaign' if hero_duo else '')
+    body = ['<div class="' + wrap_cls + '">',
             '<div class="detail-head">',
             '<div class="detail-head-nav">' + nav_html + '</div>',
-            '<h1 class="detail-title">' + esc(p['title']) + '</h1>']
+            # displayTitle: optional override for just this on-page heading
+            # (e.g. Mary Mwende's poster now reads "MWENDE" only) — doesn't
+            # touch p['title'] itself, which still drives the slug/URL,
+            # nav "Next" links, grid captions and the browser tab title.
+            '<h1 class="detail-title">' + esc(p.get('displayTitle') or p['title']) + '</h1>']
     if p.get('creditLine'):
         body.append('<div class="detail-credit-line">' + esc(p['creditLine']) + '</div>')
     body.append('</div>')
@@ -1391,22 +1602,34 @@ def render_detail_page(p, current_folder, next_map):
         # <=1150px breakpoint, which collapses this column to full width
         # on its own row, still wins on specificity+source order.
         right_col_cls = 'detail-col-right' + ('' if center_html else ' detail-col-right--solo')
-        body.append('<div class="detail-grid">')
+        grid_cls = 'detail-grid' + (' detail-grid--duo' if hero_duo else '')
+        body.append('<div class="' + grid_cls + '">')
         if left_html:
             body.append('<div class="detail-col-left"><div>' + left_html + '</div></div>')
         if center_html:
+            # heroDuo: the spot selector sits directly under the player,
+            # inside the same column so its edges match the player's
+            # (render_episode_panels() below still renders the inert
+            # #ep-NN panels after the grid either way).
+            if hero_duo and p.get('episodeGalleries'):
+                center_html += '<div class="field-label">Episodes</div>' + render_episode_selector(p, root)
             body.append('<div class="detail-col-center">' + center_html + '</div>')
         if right_html:
             body.append('<div class="' + right_col_cls + '"><div>' + right_html + '</div></div>')
         body.append('</div>')  # /detail-grid
 
+    if hero_duo and dd['logline']:
+        body.append('<div class="field-label" style="margin-top: 28px;">Logline</div>')
+        body.append('<p class="logline-text">' + esc(dd['logline']) + '</p>')
+
     if p.get('episodeGalleries'):
-        body.append('<div class="field-label">Episodes</div>')
-        body.append(render_episode_selector(p))
+        if not (hero_duo and center_html):
+            body.append('<div class="field-label">Episodes</div>')
+            body.append(render_episode_selector(p, root))
         body.append(render_episode_panels(root, p))
     else:
-        body.append(render_gallery(root, dd, p['title']))
-        body.append(render_gallery_mobile(root, dd, p['title']))
+        body.append(render_gallery(root, dd, p['title'], p.get('slug')))
+        body.append(render_gallery_mobile(root, dd, p['title'], p.get('slug')))
     body.append(render_video_block(p, 'second', root=root))
     body.append('</div>')  # /detail-wrap
 
@@ -1420,6 +1643,14 @@ def render_detail_page(p, current_folder, next_map):
         # rule) — no other page's CSS or output changes.
         extra_head = ('<style>@media (min-width: 901px) {.gallery-bottom{grid-template-columns:repeat('
                        + str(bottom_cols) + ',minmax(0,1fr));}}</style>')
+    if p.get('noindex'):
+        extra_head += '<meta name="robots" content="noindex">'
+    if p.get('autoplayNext'):
+        # Vimeo Player API, pinned: the exact @vimeo/player release (2.30.4,
+        # MIT) vendored into the repo rather than the unversioned
+        # player.vimeo.com/api/player.js, which can't be pinned. Deferred;
+        # main.js only touches window.Vimeo lazily, on the first play.
+        extra_head += '<script src="' + root + 'assets/js/vendor/vimeo-player-2.30.4.min.js" defer></script>'
 
     return page(root, p['title'] + ' — Bradley Stonesifer',
                 (dd['logline'] or (p['title'] + ', shot by cinematographer Bradley Stonesifer.')),
@@ -1464,6 +1695,81 @@ def render_simple_detail_page(p, current_folder, next_map, video_only=False):
     return page(root, p['title'] + ' — Bradley Stonesifer',
                 p['title'] + ', shot by cinematographer Bradley Stonesifer.',
                 inner_header(root), ''.join(body))
+
+
+def _merged_credits(base, overrides):
+    """Per-spot credit override/append: a row in `overrides` sharing a "k"
+    with `base` replaces that row in place; a new "k" is appended at the
+    end. Every other base row passes through untouched. No spot in
+    CAMPAIGN_PAGES sets an override today, so this is a no-op (returns
+    `base` as-is) until one does."""
+    if not overrides:
+        return base
+    by_key = {c['k']: c for c in base}
+    order = [c['k'] for c in base]
+    for o in overrides:
+        if o['k'] not in by_key:
+            order.append(o['k'])
+        by_key[o['k']] = o
+    return [by_key[k] for k in order]
+
+
+def render_campaign_page(title, slug, spots):
+    """Hidden campaign page (Microsoft 365, Be The Pilot — see
+    CAMPAIGN_PAGES in data.py) — reuses the real Misfits & Monsters/
+    Re:Purpose episode machinery via render_detail_page()'s
+    has_episode_video branch (render_episode_selector, render_episode_panels,
+    #ep-NN hash routing), treating each spot as an "episode" with its own
+    credits and video but no stills gallery (noEpisodeGallery) and a
+    thumbnail-grid selector (episodeSelectorThumbs) instead of Misfits'
+    plain text pills. Deliberately NOT part of build_all()/CATS: no project
+    key, so it can't collide with a real project and never appears in a
+    category page, the home collage, or next/prev links. noindex'd
+    (render_detail_page()'s noindex flag) and not yet linked from any nav,
+    the home page, or the Commercial page.
+
+    Credits are shared by every spot (from CAMPAIGN_CREDITS, per-spot
+    "credits" overrides merged in via _merged_credits()) and genuinely
+    swap with the episode/spot via the existing [data-episode-credits]
+    mechanism — unlike the one-off test-copilot page this replaces, whose
+    credits never changed, these are wired per spot from the start even
+    though none differ yet."""
+    episodes = []
+    galleries = []
+    for i, s in enumerate(spots):
+        n = '%02d' % (i + 1)
+        episodes.append({
+            'n': n, 'title': s['title'],
+            'videoEmbed': s['url'], 'videoThumb': s['thumb'],
+            'credits': _merged_credits(CAMPAIGN_CREDITS, s.get('credits')),
+        })
+        # folder: None — no stills gallery (render_episode_panels() skips
+        # all gallery output via noEpisodeGallery below); this list exists
+        # only so render_episode_selector()/render_episode_panels() have
+        # one entry per spot to iterate and #ep-NN has something to match.
+        galleries.append({'n': n, 'folder': None})
+
+    p = {
+        'title': title,
+        'slug': slug,
+        'href': 'films/' + slug + '.html',
+        'section': 'commercial',  # -> dd['backHref'] = '../commercial.html'
+        'episodes': episodes,
+        'episodeGalleries': galleries,
+        'episodeDefault': '01',
+        'episodeSelectorHideNumber': True,
+        'episodeSelectorThumbs': True,
+        'noEpisodeGallery': True,
+        'heroDuo': True,
+        'creditsFlatOrder': True,
+        'noindex': True,
+        'autoplayNext': True,
+        # TODO description copy — a one-line summary under the hero, left
+        # empty until Bradley provides real copy; nothing renders until it
+        # does (see render_detail_page()'s heroDuo branch).
+        'logline': '',
+    }
+    return render_detail_page(p, 'films', {})
 
 
 def render_about():
@@ -1550,8 +1856,6 @@ def render_about():
 ASSET_RENAME = {
     'posters-1787856825910-69yy.jpg': 'poster-the-vicious-kind.jpg',
     'posters-1787856825898-bis9.jpg': 'poster-hit-and-run.jpg',
-    'ME+HER.jpg': 'poster-me-plus-her.jpg',
-    'almost kings.jpg': 'poster-almost-kings.jpg',
     'spork.jpg': 'poster-spork.jpg',
     'theKid.jpg': 'poster-the-kid.jpg',
     'DePutaMadre.jpg': 'poster-de-puta-madre.jpg',
@@ -1559,7 +1863,6 @@ ASSET_RENAME = {
     'misfits and monsters.jpg': 'poster-misfits-and-monsters.jpg',
     'KTF.jpg': 'poster-kiss-the-future.jpg',
     'youth governor.jpg': 'poster-the-youth-governor.jpg',
-    'fire on the hill.jpg': 'poster-fire-on-the-hill.jpg',
     'Call me Lucky.jpg': 'poster-call-me-lucky.jpg',
 }
 
@@ -1605,6 +1908,11 @@ def main():
     write('index.html', render_home(all_projects))
     write('about.html', render_about())
     write('commercial.html', render_commercial_page(all_projects))
+    # Hidden campaign pages — not part of all_projects/CATS, not linked
+    # from any nav/grid/collage/the Commercial page yet, noindex'd. See
+    # render_campaign_page()/CAMPAIGN_PAGES in data.py.
+    for cp in CAMPAIGN_PAGES:
+        write('films/' + cp['slug'] + '.html', render_campaign_page(cp['title'], cp['slug'], cp['spots']))
     for cat_key in ('narrative', 'documentary', 'music_video'):
         write('films/' + CAT_FILENAME[cat_key], render_category_page(cat_key, groups))
 
@@ -1620,7 +1928,7 @@ def main():
                 write(p['href'], render_detail_page(p, folder, next_map))
 
     copy_assets()
-    print('Built', 6 + len(all_projects), 'pages for', len(all_projects), 'projects.')
+    print('Built', 6 + len(CAMPAIGN_PAGES) + len(all_projects), 'pages for', len(all_projects), 'projects.')
 
 
 if __name__ == '__main__':

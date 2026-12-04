@@ -14,8 +14,16 @@
   }
 
   // Click-to-play video embeds: swap a thumbnail + play button for a live
-  // iframe on click, with autoplay enabled (Vimeo/YouTube).
-  document.querySelectorAll('[data-video-thumb]').forEach(function (thumb) {
+  // iframe on click, with autoplay enabled (Vimeo/YouTube). Pulled out as
+  // a named function (not just an inline forEach callback) so the
+  // per-episode video-select logic further down (Re:Purpose) can rebind
+  // it to a facade button it builds dynamically when swapping episodes.
+  // Set only by pages that opt into autoplay-next (the hidden campaign
+  // pages — see the data-autoplay-next block in the episode-selector
+  // section below); null everywhere else, so every other page's facade
+  // click is exactly what it was.
+  var onFacadePlay = null;
+  function bindVideoThumbClick(thumb) {
     thumb.addEventListener('click', function () {
       var wrap = thumb.closest('[data-video-wrap]');
       if (!wrap) return;
@@ -31,8 +39,10 @@
       iframe.style.cssText = 'position:absolute;top:0;left:-1px;width:calc(100% + 2px);height:100%;border:0;display:block;';
       wrap.innerHTML = '';
       wrap.appendChild(iframe);
+      if (onFacadePlay) onFacadePlay(iframe);
     });
-  });
+  }
+  document.querySelectorAll('[data-video-thumb]').forEach(bindVideoThumbClick);
 
   // Pull each project's real Vimeo thumbnail (falls back to the static still
   // already in the page markup if the fetch fails or the video is YouTube).
@@ -322,15 +332,71 @@
   // DOM siblings, so they're wired together by their own top-level
   // selectors instead of a shared wrapper — only one of each exists on
   // the page, so this doesn't need to be a multi-instance loop.
-  var EP_FEATURED = 8;
   var epSelectorRow = document.querySelector('[data-episode-select-row]');
   var epPanelsWrap = document.querySelector('[data-episode-panels]');
   if (epSelectorRow && epPanelsWrap) {
+    // Every episode gallery carries the same featured count (see
+    // data-ep-featured in render_episode_panels(), EPISODE_FEATURED_COUNT
+    // in build.py) — 9 divides evenly at both grid breakpoints.
+    var EP_FEATURED = parseInt(epPanelsWrap.getAttribute('data-ep-featured'), 10) || 9;
     var panels = {};
     epPanelsWrap.querySelectorAll('[data-episode-panel]').forEach(function (panel) {
       panels[panel.getAttribute('data-episode-panel')] = panel;
     });
     var buttons = epSelectorRow.querySelectorAll('[data-ep-select]');
+
+    // Per-episode video (Re:Purpose; Misfits' episodes carry no
+    // data-ep-video-* attributes, so epVideoData stays empty and none of
+    // this does anything for it). One persistent video-wrap on the page
+    // (server-rendered with the default episode's facade) gets its
+    // data-embed-src and facade (thumb + play button) rebuilt in place
+    // when the visitor picks a different episode — never more than one
+    // live/loadable player at a time, and switching away from a playing
+    // episode naturally stops it (its iframe is discarded, not just
+    // hidden).
+    var videoWrap = document.querySelector('[data-video-wrap]');
+    var epVideoData = {};
+    buttons.forEach(function (b) {
+      var src = b.getAttribute('data-ep-video-src');
+      if (src) {
+        epVideoData[b.getAttribute('data-ep-select')] = {
+          src: src,
+          thumb: b.getAttribute('data-ep-video-thumb'),
+          title: b.getAttribute('data-ep-video-title') || ''
+        };
+      }
+    });
+
+    function setEpisodeVideo(n) {
+      var vd = epVideoData[n];
+      if (!vd || !videoWrap) return;
+      videoWrap.setAttribute('data-embed-src', vd.src);
+      videoWrap.innerHTML = '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'video-thumb-overlay';
+      btn.setAttribute('data-video-thumb', '');
+      btn.setAttribute('aria-label', 'Play');
+      var thumbImg = document.createElement('img');
+      thumbImg.src = vd.thumb;
+      thumbImg.alt = vd.title;
+      thumbImg.loading = 'lazy';
+      thumbImg.decoding = 'async';
+      thumbImg.setAttribute('draggable', 'false');
+      var playWrap = document.createElement('div');
+      playWrap.className = 'play-btn';
+      playWrap.innerHTML = '<div class="play-btn-tri"></div>';
+      btn.appendChild(thumbImg);
+      btn.appendChild(playWrap);
+      videoWrap.appendChild(btn);
+      bindVideoThumbClick(btn);
+      btn.addEventListener('mouseenter', preconnectVimeo, { once: true });
+      btn.addEventListener('focus', preconnectVimeo, { once: true });
+    }
+    // Starts equal to the server-rendered default so the very first
+    // activate() call (same episode) doesn't needlessly tear down and
+    // rebuild a facade that's already correct.
+    var currentVideoEpisode = epPanelsWrap.getAttribute('data-default-episode');
 
     function collapsePanel(panel) {
       var moreBtn = panel.querySelector('[data-gm-more]');
@@ -339,83 +405,12 @@
           cell.classList.add('gm-hidden');
         }
       });
+      var grid = panel.querySelector('.ep-grid');
+      if (grid) grid.classList.remove('ep-grid--expanded');
       if (moreBtn) {
         moreBtn.textContent = moreBtn.getAttribute('data-show-more-label');
         moreBtn.setAttribute('aria-expanded', 'false');
       }
-    }
-
-    // True justified-row layout: at a plain CSS clamp()-based height,
-    // flex-wrap packs as many images as fit at that height, but the
-    // count-per-row changes in discrete steps as the viewport narrows —
-    // right at each step-down (e.g. 4 fitting down to 3), the row that
-    // now holds one fewer image leaves a large unused gap on the right,
-    // since cells don't stretch to fill (that would letterbox them).
-    // This computes, per row, the exact height that makes its images +
-    // gaps fill the row's width exactly — every row but the last (which
-    // stays at the natural height and is left-aligned, not stretched)
-    // — so there's never a leftover gap. Applies to each shape group
-    // (.ep-grid-row) independently, which also keeps a 4:3 row from
-    // ever running wider than the 16:9 row above it: both are justified
-    // to the very same container width.
-    var EP_GAP = 12;
-    function desiredRowHeight() {
-      return Math.max(130, Math.min(220, window.innerWidth * 0.135));
-    }
-    function layoutJustifiedRow(rowEl) {
-      var cells = Array.prototype.slice.call(rowEl.querySelectorAll('.gm-cell:not(.gm-hidden)'));
-      if (!cells.length) return;
-      // clientWidth rounds to a whole pixel; the real, sub-pixel layout
-      // width the browser actually wraps against can be a hair under
-      // that (e.g. 655.875 vs clientWidth's 656) — a row computed to
-      // land exactly on the rounded value then overflows the true width
-      // by a fraction of a pixel and silently wraps one cell early. Read
-      // the precise width and knock off another 1px of safety margin.
-      var containerWidth = rowEl.getBoundingClientRect().width - 1;
-      if (containerWidth <= 0) return;
-      var desired = desiredRowHeight();
-      var ars = cells.map(function (c) { return parseFloat(c.style.getPropertyValue('--ar')) || (16 / 9); });
-      var i = 0;
-      while (i < cells.length) {
-        var arSum = 0, n = 0, j = i;
-        while (j < cells.length) {
-          var testArSum = arSum + ars[j];
-          var testN = n + 1;
-          var widthAtDesired = testArSum * desired + (testN - 1) * EP_GAP;
-          if (n > 0 && widthAtDesired > containerWidth) break;
-          arSum = testArSum; n = testN; j++;
-        }
-        var isLastRow = j >= cells.length;
-        var rowHeight = isLastRow ? desired : (containerWidth - (n - 1) * EP_GAP) / arSum;
-        var usedWidth = 0;
-        for (var k = i; k < j; k++) {
-          var w = Math.floor(ars[k] * rowHeight);
-          cells[k].style.height = rowHeight + 'px';
-          cells[k].style.width = w + 'px';
-          usedWidth += w + (k < j - 1 ? EP_GAP : 0);
-        }
-        // Absorb rounding so a filled row lands at (just under)
-        // containerWidth instead of a few px short or over — floor
-        // above guarantees this delta is always >= 0.
-        if (!isLastRow && j > i) {
-          var lastCell = cells[j - 1];
-          var delta = Math.floor(containerWidth - usedWidth);
-          lastCell.style.width = (parseFloat(lastCell.style.width) + delta) + 'px';
-        }
-        i = j;
-      }
-    }
-    function layoutPanelGallery(panel) {
-      if (window.innerWidth <= 600) {
-        // The 2-column CSS grid takes over below 600px — clear any
-        // desktop inline sizing so it doesn't fight the grid's own.
-        panel.querySelectorAll('.gm-cell').forEach(function (cell) {
-          cell.style.width = '';
-          cell.style.height = '';
-        });
-        return;
-      }
-      panel.querySelectorAll('.ep-grid-row').forEach(layoutJustifiedRow);
     }
 
     // Only called from a selector click, not the initial/hash-driven
@@ -436,11 +431,32 @@
         panels[k].hidden = (k !== n);
       });
       collapsePanel(panel);
-      layoutPanelGallery(panel);
       buttons.forEach(function (b) {
         var active = b.getAttribute('data-ep-select') === n;
         b.classList.toggle('active', active);
         b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      // Thumbnail selector (hidden campaign pages) scrolls horizontally
+      // when its thumbnails don't fit — keep the active one centered in
+      // view. Only that variant: Misfits/Re:Purpose's rows are untouched.
+      if (epSelectorRow.classList.contains('episode-select-row--thumbs') &&
+          epSelectorRow.scrollWidth > epSelectorRow.clientWidth) {
+        buttons.forEach(function (b) {
+          if (b.getAttribute('data-ep-select') !== n) return;
+          var rr = epSelectorRow.getBoundingClientRect();
+          var br = b.getBoundingClientRect();
+          epSelectorRow.scrollTo({
+            left: epSelectorRow.scrollLeft + (br.left - rr.left) - (rr.width - br.width) / 2,
+            behavior: updateHash ? 'smooth' : 'auto'
+          });
+        });
+      }
+      if (n !== currentVideoEpisode) {
+        setEpisodeVideo(n);
+        currentVideoEpisode = n;
+      }
+      document.querySelectorAll('[data-episode-credits]').forEach(function (block) {
+        block.hidden = block.getAttribute('data-episode-credits') !== n;
       });
       if (updateHash && history.replaceState) {
         history.replaceState(null, '', '#ep-' + n);
@@ -454,6 +470,7 @@
         try { items = JSON.parse(dataEl.textContent); } catch (e) {}
       }
       var cells = panel.querySelectorAll('.gm-cell');
+      var grid = panel.querySelector('.ep-grid');
       var moreBtn = panel.querySelector('[data-gm-more]');
       var expanded = false;
       if (moreBtn) {
@@ -471,9 +488,14 @@
               }
             }
           });
+          // Reveals the one featured tile CSS otherwise hides at <=900px
+          // (see gm-cell--extra-featured) once the gallery is expanded,
+          // and re-hides it on collapse — a no-op for a panel with no
+          // such tile (build.py only marks one when there's a further
+          // "Show more" batch beyond it).
+          if (grid) grid.classList.toggle('ep-grid--expanded', expanded);
           moreBtn.textContent = moreBtn.getAttribute(expanded ? 'data-show-less-label' : 'data-show-more-label');
           moreBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-          layoutPanelGallery(panel);
         });
       }
       cells.forEach(function (cell) {
@@ -483,10 +505,62 @@
       });
     });
 
+    // Autoplay-next (hidden Microsoft 365 / Be The Pilot campaign pages
+    // only — render_episode_panels() adds data-autoplay-next; Misfits &
+    // Monsters and Re:Purpose never have it, so none of this runs there).
+    // The facade click that starts a video (above) hands its new iframe to
+    // attachPlayer(), which wraps it in the Vimeo Player API
+    // (assets/js/vendor/vimeo-player-*.min.js, loaded on these pages only)
+    // and listens for 'ended'. Nothing exists to listen to until the
+    // visitor has pressed play once, so nothing ever plays by itself
+    // before that. On 'ended' the next spot (wrapping from the last back
+    // to the first) is activated — highlight, hash, thumbnail scroll and
+    // credits all via the same activate() a thumbnail click uses — and its
+    // facade is clicked programmatically to start it with sound. Pausing
+    // does nothing: only 'ended' advances.
+    var autoplayNext = epPanelsWrap.hasAttribute('data-autoplay-next');
+    var activePlayer = null;
+    function noop() {}
+    function playCurrentFacade() {
+      var facade = videoWrap && videoWrap.querySelector('[data-video-thumb]');
+      if (facade) {
+        facade.click();
+      } else if (activePlayer) {
+        activePlayer.play().catch(noop);
+      }
+    }
+    function advanceToNext() {
+      var order = [];
+      buttons.forEach(function (b) { order.push(b.getAttribute('data-ep-select')); });
+      var current = null;
+      buttons.forEach(function (b) { if (b.classList.contains('active')) current = b.getAttribute('data-ep-select'); });
+      var i = order.indexOf(current);
+      activate(order[(i + 1) % order.length], true);
+      playCurrentFacade();
+    }
+    function attachPlayer(iframe) {
+      if (!(window.Vimeo && window.Vimeo.Player)) return;
+      if (activePlayer) { try { activePlayer.destroy(); } catch (e) {} }
+      var player = new window.Vimeo.Player(iframe);
+      activePlayer = player;
+      player.on('ended', function () {
+        if (activePlayer === player) advanceToNext();
+      });
+      // The URL's autoplay=1 normally starts it; this covers a browser
+      // that ignores it for a non-gesture load, and a rejection (autoplay
+      // with sound blocked) just leaves Vimeo's own play button showing.
+      player.play().catch(noop);
+    }
+    if (autoplayNext) onFacadePlay = attachPlayer;
+
     buttons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         activate(btn.getAttribute('data-ep-select'), true);
-        scrollPanelsIntoViewIfNeeded();
+        if (autoplayNext) {
+          playCurrentFacade();
+        } else {
+          scrollPanelsIntoViewIfNeeded();
+        }
       });
     });
 
@@ -495,17 +569,6 @@
     window.addEventListener('hashchange', function () {
       var n = (location.hash || '').indexOf('#ep-') === 0 ? location.hash.slice(4) : null;
       if (n && panels[n]) activate(n, false);
-    });
-
-    // Re-layout on resize (debounced) — the row's achieved width and
-    // the desired height both change with viewport width.
-    var resizeTimer = null;
-    window.addEventListener('resize', function () {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () {
-        var activePanel = epPanelsWrap.querySelector('[data-episode-panel]:not([hidden])');
-        if (activePanel) layoutPanelGallery(activePanel);
-      }, 150);
     });
   }
 })();
