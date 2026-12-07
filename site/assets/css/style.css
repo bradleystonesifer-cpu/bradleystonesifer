@@ -292,6 +292,14 @@ ul { margin: 0; padding: 0; }
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(10px, 1.4vw, 24px);
 }
+/* Opt-in modifier (render_category_page() adds it only for Scripted and
+   Documentary) — 3 columns above the existing 1200px breakpoint instead of
+   4, so those two pages are 3 across at every width above 900px. The
+   <=1200/900/600px rules above/below still target the plain .poster-grid
+   class, so they apply identically whether or not this modifier is
+   present — the smaller breakpoints (3 -> 2 -> 1) are unchanged either
+   way. */
+.poster-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .poster-tile {
   position: relative;
   overflow: hidden;
@@ -421,6 +429,16 @@ ul { margin: 0; padding: 0; }
 
 /* ============ project detail ============ */
 .detail-wrap { padding: 0 var(--gutter) 90px; margin-top: 12px; width: 100%; }
+/* films/microsoft-365.html, films/be-the-pilot.html only (see heroDuo in
+   build.py's render_detail_page()) — a wider page container (24-32px
+   side padding instead of the shared --gutter, which tops out at 84px)
+   so there's more room for the bigger player these two pages want; every
+   other project page's .detail-wrap is untouched. */
+/* --campaign-chrome: everything on the page besides the player's own height
+   (header+title above ~185px, EPISODES label and thumbnail row below, ~40px
+   spacing) — the player's max height is 100vh minus this, so player +
+   thumbnail row fit on one screen; see the width rules further down. */
+.detail-wrap--campaign { --campaign-chrome: 360px; max-width: 1600px; margin: 12px auto 0; padding: 0 clamp(24px, 2vw, 32px) 90px; }
 .detail-head {
   margin: 0 0 26px;
   display: flex;
@@ -476,9 +494,52 @@ ul { margin: 0; padding: 0; }
    below still wins at narrower widths (same specificity, later in the
    cascade), collapsing this back to a full-width row as normal. */
 .detail-col-right--solo { grid-column: 3; }
+/* heroDuo (opt-in, build.py — the hidden Microsoft 365/Be The Pilot
+   campaign pages): a 2-column hero (credits | video only). The credits
+   column is fit-content (up to 200px, never wider than its own text —
+   "CLIENT"/"PRODUCTION COMPANY" etc. — needs) so the video gets all the
+   remaining width instead of a fixed fraction; this is deliberately
+   narrower than the existing <=1150px 2-col tier's 0.85fr credits
+   column, so it needs its own override there too (a compound selector,
+   since that rule and this one share specificity and are both unscoped
+   by anything else — see below). The <=700px rule still targets the
+   plain .detail-grid class and collapses this to one column same as
+   every other project page; .detail-wrap--campaign reverses the visual
+   stacking order there (video first) — see further down. */
+@media (min-width: 1151px) {
+  .detail-grid--duo { grid-template-columns: fit-content(200px) 1fr; }
+}
+@media (max-width: 1150px) and (min-width: 701px) {
+  .detail-grid.detail-grid--duo { grid-template-columns: fit-content(200px) 1fr; }
+}
+/* Caps the player's height to whatever's left of the viewport once the
+   header and the selector row below it are accounted for, so the whole
+   frame is visible without scrolling — width: min(100%, <that height
+   converted to a 16:9 width>) shrinks the box (preserving aspect-ratio,
+   set inline by render_video_block()) only when the viewport is short
+   enough that full column width would overflow; otherwise it stays at
+   100% ("all remaining width"). Tablet/desktop only (>=701px) — on a
+   typical portrait phone a full-width 16:9 box is already much shorter
+   than the viewport, so no cap is needed there. */
+@media (min-width: 701px) {
+  .detail-wrap--campaign .video-wrap { width: min(100%, calc((100vh - var(--campaign-chrome)) * 16 / 9)); margin: 0 auto; }
+}
+/* Mobile: player first, credits below — reverses the visual order only
+   (DOM order, and so reading/tab order, stays credits-then-video); every
+   other project page keeps credits above video at this breakpoint. */
+@media (max-width: 700px) {
+  .detail-wrap--campaign .detail-col-center { order: -1; }
+}
 
 .credit-groups { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0 0 28px; }
 .credit-group { padding: 16px 0; border-bottom: 1px solid var(--hair); }
+/* films/microsoft-365.html, films/be-the-pilot.html only (.detail-wrap--
+   campaign — see render_detail_page()'s heroDuo flag in build.py): each
+   row's divider only as wide as its own label/value text, not the full
+   credits column — a plain block already shrinks to fit-content's widest
+   line (label or value, whichever is longer), so this is the only change
+   needed; every other project page's full-width dividers are untouched. */
+.detail-wrap--campaign .credit-group { width: fit-content; }
 .credit-item { margin-bottom: 14px; }
 .credit-item:last-child { margin-bottom: 0; }
 .credit-key {
@@ -559,6 +620,15 @@ button.video-thumb-overlay {
   align-items: center;
   justify-content: center;
   transition: transform 0.18s ease, border-color 0.18s ease;
+  /* Without this, render_video_block()'s structure (.play-btn as a plain
+     non-positioned child after the absolutely-positioned thumb <img> in
+     .video-thumb-overlay) paints the circle BELOW the image once that
+     image actually loads, hiding it entirely — render_video_player()'s
+     structure avoids this only because its own button wrapper is itself
+     absolutely positioned. position + z-index here lifts .play-btn above
+     the thumb in both structures. */
+  position: relative;
+  z-index: 1;
 }
 .play-btn-tri {
   width: 0;
@@ -646,8 +716,28 @@ button.video-thumb-overlay {
 /* var(--ar, 2.35/1) falls back to the original fixed ratio when a page
    doesn't set --ar (every <8-image gallery) — same no-op-by-default
    reasoning as --pc above. */
-.gallery-bottom-cell { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: var(--ar, 2.35 / 1); background: #000; }
+.gallery-bottom-cell { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: var(--ar, 2.35 / 1); background: #000; grid-column: span 1; }
+/* "Only the final image stretches" rule for the bottom overflow grid:
+   render_gallery() sets --bg-span (a custom property, inert by itself)
+   on just the last cell when that page's item count doesn't divide
+   evenly by its column count (4, or GALLERY_BOTTOM_COLS's per-page
+   override) — scoped to the >900px row this grid actually uses multiple
+   columns at, so the var has no effect once .gallery-bottom collapses
+   to a single column below that (every cell's real grid-column stays 1
+   there regardless of --bg-span, avoiding an oversized span spilling
+   into an implicit extra column at 1-wide). */
+@media (min-width: 901px) {
+  .gallery-bottom-cell { grid-column: span var(--bg-span, 1); }
+}
 .gallery-bottom-cell img { object-position: center 30%; }
+/* Opt-in per project (GALLERY_CONTAIN_FROM in build.py) for a tail of
+   stills whose own aspect ratio doesn't match the gallery's shared --ar
+   (set from image 1 — see detail_data()) — e.g. Kiss the Future's 2x2
+   camera-setup composites among ~2:1 interview stills. object-fit:
+   contain instead of the default cover, so they show in full (letter-
+   boxed in the cell's own background) rather than being cropped to fit
+   a box shaped for the rest of the gallery. */
+.gallery-bottom-cell--contain img, .gm-cell--contain img { object-fit: contain; object-position: center; }
 
 /* Desktop click-to-enlarge (opt-in per project — see DESKTOP_LIGHTBOX_SLUGS
    in build.py): only cells that got a data-gm-index attribute render as
@@ -702,6 +792,16 @@ button.video-thumb-overlay {
   min-width: 0;
 }
 .gm-cell.gm-hidden { display: none; }
+/* "Only the final image stretches" rule for the phone-width gallery's
+   fixed 2-column grid: when the total still count is odd, the very last
+   cell would otherwise sit alone in a trailing row with blank space
+   beside it — span both columns so it fills that row instead. Hidden
+   (not-yet-revealed) cells are display:none and don't participate in
+   grid layout at all, so this only ever takes visual effect once the
+   true last cell is actually shown (the initial/batch reveal counts —
+   GALLERY_MOBILE_INITIAL/_BATCH in build.py — are always even, so a
+   mid-reveal row is never short; only a final odd total ever is). */
+.gm-grid .gm-cell:last-child:nth-child(odd) { grid-column: span 2; }
 .gm-more {
   display: block;
   width: 100%;
@@ -812,37 +912,60 @@ button.video-thumb-overlay {
 .episode-info .logline-text { margin-bottom: 0; }
 .ep-coming-soon { font: 400 14px/1.5 'Inter', sans-serif; color: var(--muted); font-style: italic; margin: 0; }
 
-/* Justified rows: a row height that scales continuously with the
-   viewport (clamp, not a breakpoint jump) + each cell's own --ar (from
-   the image's real w/h) gives the cell its correct width with zero
-   crop — no flex-grow, so a width is never stretched past its true
-   ratio (that would letterbox inside the cell) and the last, sparser
-   row stays left-aligned instead of being forced to fill the row.
-   max-width: 100% is only a safety clamp for a narrow viewport, not the
-   normal case.
+/* Episode galleries (Misfits & Monsters, Re:Purpose, and any future
+   episodic project): tiles show a shared aspect ratio — --ep-ar when a
+   project overrides it (EPISODE_GALLERY_AR in build.py; Re:Purpose's
+   stills round to 2.4:1), else the default 16:9 cover-crop box, which
+   also crops Misfits episode 2's 4:3 news-broadcast frames to fit. The
+   featured/collapsed count (EPISODE_FEATURED_COUNT = 9 in build.py)
+   divides evenly into 3 full rows at the desktop 3-column width; at the
+   2-column mobile width the resulting 9th/lone tile is hidden until
+   expanded (gm-cell--extra-featured below) since 9 doesn't divide by 2.
+   "Only the final image stretches" rule for whatever's actually visible
+   (collapsed or expanded) at each breakpoint: the two :last-child rule
+   pairs below cover every possible remainder (1 or 2 leftover tiles at
+   3 columns; 1 at 2 columns) by spanning just the last tile across the
+   rest of its row, so no row — collapsed or expanded, at either
+   breakpoint — is ever left with visible blank space. */
+.ep-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ep-grid .gm-cell { aspect-ratio: var(--ep-ar, 16/9); }
 
-   The 16:9 and 4:3 stills are two separate flex-wrap rows (.ep-grid-row),
-   not one — narrower 4:3 cells otherwise pack one extra per row and
-   that row runs wider than the 16:9 rows above it. main.js measures the
-   16:9 row's actual achieved width and applies it as the 4:3 row's
-   max-width, so it wraps at that same boundary instead of the full
-   container width. */
-.ep-grid { display: flex; flex-direction: column; gap: 12px; }
-.ep-grid-row { display: flex; flex-wrap: wrap; gap: 12px; }
-.ep-grid-row .gm-cell { height: clamp(130px, 13.5vw, 220px); width: auto; aspect-ratio: var(--ar, 16/9); flex-grow: 0; flex-shrink: 0; max-width: 100%; }
-.ep-grid-row .gm-cell img { width: 100%; height: 100%; object-fit: contain; background: var(--brown); }
+@media (max-width: 900px) {
+  .ep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ep-grid .gm-cell:last-child:nth-child(odd) { grid-column: span 2; }
+  .ep-grid:not(.ep-grid--expanded) .gm-cell--extra-featured { display: none; }
+}
+
+@media (min-width: 901px) {
+  .ep-grid .gm-cell:last-child:nth-child(3n+1) { grid-column: span 3; }
+  .ep-grid .gm-cell:last-child:nth-child(3n+2) { grid-column: span 2; }
+}
 
 @media (max-width: 600px) {
-  .episode-select-row { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
-  .episode-select-row .ep-select-btn { flex: 0 0 auto; white-space: nowrap; }
+  /* Not .episode-select-row--thumbs (the hidden Microsoft 365/Be The
+     Pilot campaign pages) — that variant has its own scrolling-row rules
+     (see .episode-select-row--thumbs above) at every width. */
+  .episode-select-row:not(.episode-select-row--thumbs) { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
+  .episode-select-row:not(.episode-select-row--thumbs) .ep-select-btn { flex: 0 0 auto; white-space: nowrap; }
   .episode-panels { margin-top: 20px; }
-  .ep-grid-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-width: none !important; }
-  .ep-grid-row .gm-cell { height: auto; width: auto; }
 }
 
 /* simplified Music Video / Commercial pages: a plain stills grid, no poster */
 .stills-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* "Only the final image stretches" rule, same as .ep-grid/.gallery-bottom
+   above — Music Video/Commercial galleries are almost always exactly 2
+   stills (occasionally 1), always short of a full 3-column row, so
+   without this the last still would otherwise leave visible blank space
+   beside it rather than filling the row. No effect once the grid is
+   already a full multiple of its column count. */
+@media (min-width: 901px) {
+  .stills-grid .gallery-bottom-cell:last-child:nth-child(3n+1) { grid-column: span 3; }
+  .stills-grid .gallery-bottom-cell:last-child:nth-child(3n+2) { grid-column: span 2; }
+}
 @media (max-width: 900px) { .stills-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) and (min-width: 601px) {
+  .stills-grid .gallery-bottom-cell:last-child:nth-child(odd) { grid-column: span 2; }
+}
 @media (max-width: 600px) { .stills-grid { grid-template-columns: 1fr; } }
 
 /* Vimeo facade player (new pages only — reuses .video-wrap/.video-thumb-
@@ -869,6 +992,76 @@ button.video-thumb-overlay {
   cursor: pointer;
 }
 .video-select-btn.active { color: var(--ink); border-color: var(--accent); }
+
+/* Thumbnail variant of the episode selector (opt-in: episodeSelectorThumbs
+   in build.py — the hidden Microsoft 365/Be The Pilot campaign pages).
+   Same quiet, wrapping .episode-select-row as Misfits & Monsters/
+   Re:Purpose's plain text pills, just with a small 16:9 thumbnail above
+   the name instead of text alone — not used by either of those, so their
+   selector is completely unaffected. Each button still carries
+   .video-select-btn/.ep-select-btn (unchanged JS wiring); the rules below
+   win on source order to reset the plain pill's own border/padding. */
+.ep-select-btn--thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-color: transparent;
+  background: transparent;
+}
+.ep-select-thumb {
+  display: block;
+  width: 92px;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--brown);
+}
+.ep-select-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ep-select-btn--thumb .ep-select-label {
+  font: 600 10px/1.2 'Inter', sans-serif;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.ep-select-btn--thumb.active .ep-select-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ep-select-btn--thumb.active .ep-select-label { color: var(--ink); }
+/* The thumbnail row sits directly under the player (inside the same
+   column — see heroDuo in render_detail_page()), centered, and scrolls
+   horizontally (no visible scrollbar) instead of wrapping when the
+   thumbnails don't fit; main.js keeps the active one scrolled into view.
+   Centering uses auto margins on the first/last button rather than
+   justify-content: center, which would clip the unreachable left edge of
+   an overflowing row. The padding keeps the active thumb's outline from
+   being clipped by overflow. */
+.episode-select-row--thumbs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.episode-select-row--thumbs::-webkit-scrollbar { display: none; }
+/* Thumbnails shrink (down to ~64px wide) to fit the player's width before
+   the row falls back to scrolling. */
+.episode-select-row--thumbs .ep-select-btn { flex: 0 1 106px; min-width: 76px; }
+.episode-select-row--thumbs .ep-select-thumb { width: 100%; }
+.episode-select-row--thumbs .ep-select-label { text-align: center; }
+/* Spacing around the EPISODES label: ~20px below the player, ~12px to the
+   thumbnails (the row's own 4px padding makes up the rest of the 12). */
+.detail-wrap--campaign .detail-col-center .field-label { margin: 20px 0 8px; }
+@media (min-width: 701px) {
+  .detail-wrap--campaign .detail-col-center .field-label { width: min(100%, calc((100vh - var(--campaign-chrome)) * 16 / 9)); margin-left: auto; margin-right: auto; }
+}
+.detail-wrap--campaign .detail-col-center .episode-select-row--thumbs { margin-top: 0; }
+.episode-select-row--thumbs .ep-select-btn:first-child { margin-left: auto; }
+.episode-select-row--thumbs .ep-select-btn:last-child { margin-right: auto; }
+/* Same width as the (possibly viewport-height-capped) player above it, so
+   the two share left/right edges. */
+@media (min-width: 701px) {
+  .detail-wrap--campaign .detail-col-center .episode-select-row--thumbs { width: min(100%, calc((100vh - var(--campaign-chrome)) * 16 / 9)); margin-left: auto; margin-right: auto; }
+}
 
 .selects-wrap { max-width: 1100px; margin: 40px auto 0; }
 .selects-video { position: relative; overflow: hidden; border-radius: 2px; aspect-ratio: 2.35 / 1; background: #000; }
