@@ -1612,7 +1612,8 @@ def render_detail_page(p, current_folder, next_map):
             # (render_episode_panels() below still renders the inert
             # #ep-NN panels after the grid either way).
             if hero_duo and p.get('episodeGalleries'):
-                center_html += '<div class="field-label">Episodes</div>' + render_episode_selector(p, root)
+                center_html += ('<div class="field-label">' + esc(p.get('selectorLabel') or 'Episodes') + '</div>'
+                                + render_episode_selector(p, root))
             body.append('<div class="detail-col-center">' + center_html + '</div>')
         if right_html:
             body.append('<div class="' + right_col_cls + '"><div>' + right_html + '</div></div>')
@@ -1624,7 +1625,7 @@ def render_detail_page(p, current_folder, next_map):
 
     if p.get('episodeGalleries'):
         if not (hero_duo and center_html):
-            body.append('<div class="field-label">Episodes</div>')
+            body.append('<div class="field-label">' + esc(p.get('selectorLabel') or 'Episodes') + '</div>')
             body.append(render_episode_selector(p, root))
         body.append(render_episode_panels(root, p))
     else:
@@ -1764,6 +1765,9 @@ def render_campaign_page(title, slug, spots):
         'creditsFlatOrder': True,
         'noindex': True,
         'autoplayNext': True,
+        # Heading above the thumbnail row (default "Episodes", which
+        # Misfits & Monsters and Re:Purpose keep) — these pages are spots.
+        'selectorLabel': 'Spots',
         # TODO description copy — a one-line summary under the hero, left
         # empty until Bradley provides real copy; nothing renders until it
         # does (see render_detail_page()'s heroDuo branch).

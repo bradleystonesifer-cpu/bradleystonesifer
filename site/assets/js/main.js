@@ -540,16 +540,26 @@
     }
     function attachPlayer(iframe) {
       if (!(window.Vimeo && window.Vimeo.Player)) return;
-      if (activePlayer) { try { activePlayer.destroy(); } catch (e) {} }
-      var player = new window.Vimeo.Player(iframe);
-      activePlayer = player;
-      player.on('ended', function () {
-        if (activePlayer === player) advanceToNext();
+      if (activePlayer) { try { activePlayer.destroy(); } catch (e) {} activePlayer = null; }
+      // Wrapped once the iframe has loaded, not at insertion: the library
+      // pings the embed once on construction to learn whether it's already
+      // ready, and a ping sent before the embed's document exists lands on
+      // the iframe's blank initial page and is lost — leaving 'ended' never
+      // subscribed if the embed doesn't announce 'ready' by itself. At load
+      // time the ping reaches the real embed, which answers it if it's
+      // ready and otherwise announces ready later, so either order works.
+      iframe.addEventListener('load', function () {
+        if (!iframe.isConnected) return; // a different spot was picked first
+        var player = new window.Vimeo.Player(iframe);
+        activePlayer = player;
+        player.on('ended', function () {
+          if (activePlayer === player) advanceToNext();
+        });
+        // The URL's autoplay=1 normally starts it; this covers a browser
+        // that ignores it for a non-gesture load, and a rejection (autoplay
+        // with sound blocked) just leaves Vimeo's own play button showing.
+        player.play().catch(noop);
       });
-      // The URL's autoplay=1 normally starts it; this covers a browser
-      // that ignores it for a non-gesture load, and a rejection (autoplay
-      // with sound blocked) just leaves Vimeo's own play button showing.
-      player.play().catch(noop);
     }
     if (autoplayNext) onFacadePlay = attachPlayer;
 
